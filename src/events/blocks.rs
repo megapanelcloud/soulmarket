@@ -8,6 +8,8 @@ use soulshale_plugin::{
 };
 
 use super::clicks::{manages, owns};
+use super::reconnect;
+use crate::config::Settings;
 use crate::display;
 use crate::shops;
 use crate::state::State;
@@ -43,7 +45,7 @@ fn look_again_later(
     let state = Arc::clone(state);
     scheduler::run_on(Owner::of_block(world, pos), 1, move |ctx| {
         for shop in &found {
-            look_again(&state, ctx, world, shop, player)?;
+            look_again(&state, ctx, world, shop, pos, player)?;
         }
         Ok(())
     })?;
@@ -55,6 +57,7 @@ fn look_again(
     ctx: &Ctx<'_>,
     world: WorldHandle,
     before: &Found,
+    broken: BlockPos,
     player: Uuid,
 ) -> Result<()> {
     let view = state.view(ctx, world);
@@ -90,7 +93,25 @@ fn look_again(
     display::remove(&view, &found.shop);
     found.shop.display = None;
     shops::save(&view, found.pos, &found.shop)?;
+    if before.container().is_some_and(|c| same(c, broken)) {
+        tell_lost(&settings, player, &found);
+    }
     Ok(())
+}
+
+fn tell_lost(settings: &Settings, player: Uuid, shop: &Found) {
+    if owns(shop, player) {
+        tell(settings, player, Tone::Plain, "shop.lost_chest", []);
+    } else {
+        let owner = value(settings, shops::owner_name(settings, &shop.shop));
+        tell(
+            settings,
+            player,
+            Tone::Plain,
+            "shop.lost_chest_other",
+            [owner],
+        );
+    }
 }
 
 /// A chest put next to a shop chest would make one inventory with it, and one put where a
@@ -111,20 +132,22 @@ pub fn on_place(state: &Arc<State>, ctx: &Ctx<'_>, e: &mut PlayerBlockEvent<'_>)
         tell(&settings, player, Tone::Bad, "protect.spot", [owner]);
         return Ok(());
     }
-    let Some(offset) = block.partner else {
-        return Ok(());
-    };
-    let other = add(pos, offset);
-    if view.block(other).key != block.key {
-        return Ok(());
-    }
-    if view
-        .shops_touching(other)
-        .iter()
-        .any(|f| !manages(f, player))
+    if let Some(offset) = block.partner
+        && view.block(add(pos, offset)).key == block.key
+        && view
+            .shops_touching(add(pos, offset))
+            .iter()
+            .any(|f| !manages(f, player))
     {
         e.cancel();
         tell(&settings, player, Tone::Bad, "protect.merge", []);
+        return Ok(());
+    }
+    if settings.is_container(&block.key) {
+        let waiting = reconnect::waiting(&view, pos, player);
+        if !waiting.is_empty() {
+            reconnect::later(state, e.world(), pos, player, waiting)?;
+        }
     }
     Ok(())
 }

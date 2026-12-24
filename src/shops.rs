@@ -156,21 +156,22 @@ pub fn gone(state: &State, view: &View<'_>, pos: BlockPos, shop: &Shop, by_owner
     });
     let refund = state.settings().removal_refund().min(shop.fee);
     if let Some(account) = economy::uuid(owner).filter(|_| listed && by_owner && refund > 0) {
-        pay_back(state, account, refund);
+        pay_back(state, account, refund, shop.fee_account.clone());
     }
 }
 
-/// Gives a fee back to its player, or keeps it for them while the economy cannot.
-pub fn pay_back(state: &State, player: Uuid, cents: Cents) {
+/// Gives a fee back to its player from where it went, or keeps it for them while the economy
+/// cannot: an account that no longer has the money pays once it has it again.
+pub fn pay_back(state: &State, player: Uuid, cents: Cents, from: Option<String>) {
     let movement = Move {
-        from: None,
+        from,
         to: Some(economy::id(player)),
         cents,
     };
     let (tone, key) = if economy::apply(&movement).is_ok() {
         (Tone::Good, "shop.refunded")
     } else {
-        trade::owe(state, economy::id(player), cents);
+        trade::owe(state, economy::id(player), movement);
         (Tone::Bad, "shop.refund_later")
     };
     let settings = state.settings();

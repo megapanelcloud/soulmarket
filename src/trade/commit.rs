@@ -7,7 +7,6 @@ use soulshale_plugin::{Ctx, ErrorCode, OfflinePlayer, Owner, Result, Uuid, raw, 
 
 use crate::economy;
 use crate::logic::journal::{self, Line, Move, Open};
-use crate::logic::money::Cents;
 use crate::state::{State, lock};
 use crate::texts::{self, Tone};
 use crate::world::View;
@@ -104,12 +103,7 @@ pub fn recover(state: &State) {
 }
 
 /// Keeps a fee the economy did not take back now, to be tried again when a player joins.
-pub fn owe(state: &State, player: String, cents: Cents) {
-    let movement = Move {
-        from: None,
-        to: Some(player.clone()),
-        cents,
-    };
+pub fn owe(state: &State, player: String, movement: Move) {
     let due = Open {
         number: state.store.next_number(),
         client: player,

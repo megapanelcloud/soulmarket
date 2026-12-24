@@ -49,6 +49,7 @@ pub(super) fn refused(
         "trade.no_stock" => "notify.empty",
         "trade.shop_full" => "notify.full",
         "trade.owner_no_money" => "notify.no_money",
+        "trade.locked" => "notify.locked",
         _ => return,
     };
     let Some(owner) = found.shop.owner_id().and_then(economy::uuid) else {

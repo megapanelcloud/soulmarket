@@ -5,6 +5,7 @@ use soulshale_plugin::{BlockPos, ItemStack};
 use super::{Check, Refusal};
 use crate::inventory::Contents;
 use crate::item::Item;
+use crate::logic::block;
 use crate::logic::chest::Offset;
 use crate::logic::item_names::{Found, find, pretty};
 use crate::logic::sign::AUTOFILL;
@@ -39,9 +40,26 @@ pub fn item(
             Found::None => return Ok(Err(Refusal::with("create.unknown_item", line))),
         }
     };
-    let settings = state.settings();
-    Ok(match item {
-        Some(item) if settings.blocked(&item.key) => Err(Refusal::new("create.blocked_item")),
-        item => Ok(item),
+    if let Some(offset) = container
+        && let Err(refusal) = fits(view, add(sign, offset), item.as_ref())?
+    {
+        return Ok(Err(refusal));
+    }
+    if item
+        .as_ref()
+        .is_some_and(|i| state.settings().blocked(&i.key))
+    {
+        return Ok(Err(Refusal::new("create.blocked_item")));
+    }
+    Ok(Ok(item))
+}
+
+/// Whether the container can hold the item: no shulker box goes into a shulker box.
+pub fn fits(view: &View<'_>, container: BlockPos, item: Option<&Item>) -> Check<()> {
+    let key = view.block(container).key.clone();
+    Ok(if item.is_some_and(|item| block::nests(&key, &item.key)) {
+        Err(Refusal::new("trade.no_nesting"))
+    } else {
+        Ok(())
     })
 }

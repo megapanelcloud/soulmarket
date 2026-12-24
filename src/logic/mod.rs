@@ -4,6 +4,7 @@ pub mod block;
 pub mod chest;
 pub mod item_names;
 pub mod journal;
+pub mod lock;
 pub mod money;
 pub mod shop;
 pub mod sign;

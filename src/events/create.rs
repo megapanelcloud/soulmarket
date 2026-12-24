@@ -11,6 +11,7 @@ use soulshale_plugin::{
     BlockPos, Ctx, Owner as TaskOwner, Player, Result, Uuid, WorldHandle, scheduler,
 };
 
+use crate::access::locked;
 use crate::display;
 use crate::economy;
 use crate::item::Item;
@@ -20,7 +21,7 @@ use crate::logic::sign::Request;
 use crate::shops;
 use crate::state::State;
 use crate::texts::{Tone, sentence, tell, value};
-use crate::world::View;
+use crate::world::{Found, View, add};
 
 /// Why there is no shop: the key of a message and what fills it.
 pub struct Refusal(&'static str, Vec<String>);
@@ -122,6 +123,11 @@ fn plan(
         item: item.as_ref().map(Item::snbt).transpose()?,
         container,
         fee: 0,
+        fee_account: None,
+        locked: match container {
+            Some(offset) => locked(state, view, add(pos, offset))?,
+            None => false,
+        },
         display: None,
     };
     Ok(Ok(Some((shop, item))))
@@ -138,7 +144,7 @@ fn open(
 ) -> Result<()> {
     let settings = state.settings();
     match checks::take_fee(&settings, player, &shop.owner) {
-        Ok(fee) => shop.fee = fee,
+        Ok((fee, account)) => (shop.fee, shop.fee_account) = (fee, account),
         Err(cost) => {
             let refusal = Refusal::with("create.no_money", economy::format(cost));
             refuse(state, player, refusal);
@@ -150,7 +156,7 @@ fn open(
         .and_then(|()| shops::write_sign(state, view, pos, &shop, item.as_ref()));
     if let Err(e) = written {
         if shop.fee > 0 {
-            shops::pay_back(state, player, shop.fee);
+            shops::pay_back(state, player, shop.fee, shop.fee_account.clone());
         }
         return Err(e);
     }
@@ -205,6 +211,38 @@ fn announce(state: &State, player: Uuid, shop: &Shop, item: Option<&Item>) {
     tell(&settings, player, Tone::Plain, hint, buttons);
 }
 
+/// Takes a shop's new container, with the same checks as for a new shop.
+pub fn reconnect(
+    state: &State,
+    view: &View<'_>,
+    player: Uuid,
+    found: Found,
+    item: Option<Item>,
+) -> Result<()> {
+    let Found { pos, mut shop, .. } = found;
+    let Some(offset) = shop.container else {
+        return Ok(());
+    };
+    let may = checks::access(state, view, pos, offset, player, &shop.owner)?;
+    let fits = match may {
+        Ok(()) => product::fits(view, add(pos, offset), item.as_ref())?,
+        refused => refused,
+    };
+    if let Err(refusal) = fits {
+        refuse(state, player, refusal);
+        return Ok(());
+    }
+    shop.locked = locked(state, view, add(pos, offset))?;
+    display::remove(view, &shop);
+    shop.display = None;
+    show_item(state, view, pos, &mut shop, item.as_ref());
+    shops::save(view, pos, &shop)?;
+    shops::write_sign(state, view, pos, &shop, item.as_ref())?;
+    let settings = state.settings();
+    tell(&settings, player, Tone::Good, "shop.reconnected", []);
+    Ok(())
+}
+
 /// The item an owner picked for a shop that had none.
 pub fn set_item_later(
     state: &Arc<State>,
@@ -225,6 +263,12 @@ pub fn set_item_later(
         let item = Item::parse(&data)?;
         if state.settings().blocked(&item.key) {
             refuse(&state, player, Refusal::new("create.blocked_item"));
+            return Ok(());
+        }
+        if let Some(container) = found.container()
+            && let Err(refusal) = product::fits(&view, container, Some(&item))?
+        {
+            refuse(&state, player, refusal);
             return Ok(());
         }
         let mut shop = found.shop;

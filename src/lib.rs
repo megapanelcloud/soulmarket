@@ -11,6 +11,7 @@ use crate::config::Settings;
 use crate::state::State;
 use crate::storage::Store;
 
+pub mod access;
 pub mod commands;
 pub mod config;
 pub mod display;

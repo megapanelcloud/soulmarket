@@ -3,8 +3,10 @@
 mod blocks;
 mod clicks;
 mod create;
+mod locks;
 mod machines;
 mod players;
+mod reconnect;
 mod restock;
 mod sign;
 
@@ -50,6 +52,8 @@ fn register_players(load: &mut Load<SoulMarket, Concurrent>) -> Result<()> {
 
 /// The protection of signs and containers.
 fn register_blocks(load: &mut Load<SoulMarket, Concurrent>) -> Result<()> {
+    load.on_custom("lockblock:protect")?
+        .handle(|p, ctx, e| locks::on_protect(&p.0, ctx, e))?;
     load.on::<event::BlockBreak>()
         .priority(Priority::HIGH)
         .ignore_cancelled()

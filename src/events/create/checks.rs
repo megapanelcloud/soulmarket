@@ -1,7 +1,6 @@
 //! What a new shop has to pass.
 
-use soulshale_plugin::services::{self, Action};
-use soulshale_plugin::{BlockPos, OfflinePlayer, Player, Uuid, World};
+use soulshale_plugin::{BlockPos, OfflinePlayer, Player, Uuid};
 
 use super::{Check, Refusal};
 use crate::config::Settings;
@@ -13,7 +12,7 @@ use crate::logic::shop::Owner;
 use crate::logic::sign::{Request, same_name};
 use crate::logic::stats::{self, parse_place};
 use crate::permissions as node;
-use crate::state::{State, dimension, find_world};
+use crate::state::{State, find_world};
 use crate::trade::tax_account;
 use crate::world::{View, add};
 
@@ -80,7 +79,7 @@ pub fn access(
 ) -> Check<()> {
     let container = add(sign, offset);
     for half in view.halves(container) {
-        if !may_open(state, view, player, half)? {
+        if !crate::access::may_open(state, view, player, half)? {
             return Ok(Err(Refusal::new("create.protected")));
         }
     }
@@ -93,25 +92,6 @@ pub fn access(
     } else {
         Ok(())
     })
-}
-
-/// Asks the protection plugins: the shared protection service and `LockBlock`'s event.
-fn may_open(
-    state: &State,
-    view: &View<'_>,
-    player: Uuid,
-    pos: BlockPos,
-) -> soulshale_plugin::Result<bool> {
-    if !services::may(Some(player), Action::Interact, World(view.world), pos)? {
-        return Ok(false);
-    }
-    let Some(world) = dimension(view.world) else {
-        return Ok(true);
-    };
-    let id = economy::id(player);
-    let uuid = [&id[..8], &id[8..12], &id[12..16], &id[16..20], &id[20..]].join("-");
-    let question = format!("{uuid} {} {} {} {world}", pos.x, pos.y, pos.z);
-    Ok(!view.ctx.fire(state.lock_check, question.as_bytes())?)
 }
 
 /// How many shops this player may have; `None`: any number.
@@ -171,11 +151,15 @@ fn gone(view: &View<'_>, place: &str) -> bool {
     }
 }
 
-/// The creation fee, taken now. The error is what it costs.
-pub fn take_fee(settings: &Settings, player: Uuid, owner: &Owner) -> Result<Cents, Cents> {
+/// The creation fee, taken now, and the account it went to. The error is what it costs.
+pub fn take_fee(
+    settings: &Settings,
+    player: Uuid,
+    owner: &Owner,
+) -> Result<(Cents, Option<String>), Cents> {
     let fee = money::from_f64(money::to_f64(settings.creation_fee()));
     if fee <= 0 || *owner == Owner::Admin || node::has(player, node::NOFEE) {
-        return Ok(0);
+        return Ok((0, None));
     }
     let movement = Move {
         from: Some(economy::id(player)),
@@ -183,7 +167,7 @@ pub fn take_fee(settings: &Settings, player: Uuid, owner: &Owner) -> Result<Cent
         cents: fee,
     };
     match economy::apply(&movement) {
-        Ok(()) => Ok(fee),
+        Ok(()) => Ok((fee, movement.to)),
         Err(_) => Err(fee),
     }
 }

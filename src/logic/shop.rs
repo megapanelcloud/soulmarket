@@ -41,6 +41,12 @@ pub struct Shop {
     /// The creation fee that was paid.
     #[serde(default)]
     pub fee: Cents,
+    /// The account the fee went to; `None`: nobody's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fee_account: Option<String>,
+    /// The container was locked when the owner could last be asked whether it is theirs.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
     /// The entity that shows the item.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display: Option<String>,
@@ -94,6 +100,8 @@ mod tests {
             item: Some("{id:\"minecraft:stone\",count:1}".to_owned()),
             container: Some((0, 0, -1)),
             fee: 0,
+            fee_account: None,
+            locked: false,
             display: None,
         }
     }

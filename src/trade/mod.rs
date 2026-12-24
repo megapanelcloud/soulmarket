@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use soulshale_plugin::{BlockPos, Ctx, Player, Result, Uuid, WorldHandle, abi};
 
+use crate::access;
 use crate::config::{Settings, Sneak};
 use crate::economy;
 use crate::inventory::Contents;
@@ -18,6 +19,7 @@ use crate::logic::shop::{Owner, Shop};
 use crate::logic::slots::{self, Slot};
 use crate::logic::trade::{Limit, Offer, Side, plan};
 use crate::permissions as node;
+use crate::shops;
 use crate::state::State;
 use crate::texts::{Tone, tell};
 use crate::world::{Found, View, add};
@@ -64,7 +66,7 @@ pub fn run(
         return Ok(());
     };
     let settings = state.settings();
-    match check(&view, &settings, &found, client, click) {
+    match check(state, &view, &settings, &found, client, click) {
         Ok(Ok(trade)) => moves::carry_out(state, &view, &settings, trade),
         Ok(Err(stop)) => {
             feedback::refused(state, &view, &settings, &found, client, stop.0);
@@ -114,6 +116,7 @@ fn barred(settings: &Settings, shop: &Shop, client: Uuid, side: Side) -> Result<
 }
 
 fn check<'a>(
+    state: &State,
     view: &View<'_>,
     settings: &Settings,
     found: &'a Found,
@@ -155,6 +158,9 @@ fn check<'a>(
             if click.side == Side::Sell && block::nests(key, &item.key) {
                 return Ok(Err(Stop("trade.no_nesting")));
             }
+            if let Err(stop) = may_sell_from(state, view, found, at)? {
+                return Ok(Err(stop));
+            }
             Some(Contents::block(view.ctx, view.world, at)?)
         }
         _ if shop.owner != Owner::Admin => return Ok(Err(Stop("trade.no_chest"))),
@@ -194,6 +200,30 @@ fn check<'a>(
             bag,
         }),
         Err(limit) => Err(Stop(short_of(limit, click.side))),
+    })
+}
+
+/// Asks again at every trade: a container may have been locked or replaced since the shop
+/// was made.
+fn may_sell_from(
+    state: &State,
+    view: &View<'_>,
+    found: &Found,
+    at: BlockPos,
+) -> Result<std::result::Result<(), Stop>> {
+    Ok(match access::shop_may_use(state, view, found, at)? {
+        Ok(locked) => {
+            if locked != found.shop.locked {
+                let shop = Shop {
+                    locked,
+                    ..found.shop.clone()
+                };
+                shops::save(view, found.pos, &shop)?;
+            }
+            Ok(())
+        }
+        Err(access::Refused::Taken) => Err(Stop("trade.taken")),
+        Err(access::Refused::Locked) => Err(Stop("trade.locked")),
     })
 }
 
