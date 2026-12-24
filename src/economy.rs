@@ -31,7 +31,12 @@ pub fn format(cents: Cents) -> String {
 
 /// What an account has; nothing for an account that does not exist.
 pub fn balance(account: Uuid) -> Cents {
-    Economy::balance(account, "").map_or(0, money::from_f64)
+    known_balance(account).unwrap_or(0)
+}
+
+/// What an account has; `None` when the economy cannot say.
+pub fn known_balance(account: Uuid) -> Option<Cents> {
+    Economy::balance(account, "").ok().map(money::from_f64)
 }
 
 /// The account of a name as the move records write it.

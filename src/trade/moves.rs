@@ -95,22 +95,30 @@ pub(super) fn carry_out(
         return Ok(());
     };
     let payment = payment(settings, &trade);
+    let number = state.store.next_number();
+    let mut note = Open {
+        number,
+        client: economy::id(trade.client),
+        moves: payment.moves.clone(),
+        before: 0,
+        paid: false,
+    };
+    let payer = note.payer().and_then(economy::uuid);
+    note.before = payer.map_or(0, economy::balance);
+    // Noted before the money moves, so a killed server leaves no payment without a record.
+    if let Err(e) = state.store.note(&Line::Open(note)) {
+        tell(settings, trade.client, Tone::Bad, "trade.failed", []);
+        soulshale_plugin::error!("the journal cannot be written, nothing is traded: {e}");
+        return Ok(());
+    }
     if let Err((at, why)) = economy::apply_all(&payment.moves) {
+        state.store.done(number);
         let key = refusal(trade.side, at, why);
         feedback::refused(state, view, settings, trade.found, trade.client, key);
         return Ok(());
     }
-    let number = state.store.next_number();
-    let noted = state.store.note(&Line::Open(Open {
-        number,
-        client: economy::id(trade.client),
-        moves: payment.moves.clone(),
-    }));
-    if let Err(e) = noted {
-        economy::undo(&payment.moves);
-        tell(settings, trade.client, Tone::Bad, "trade.failed", []);
-        soulshale_plugin::error!("the journal cannot be written, the trade is undone: {e}");
-        return Ok(());
+    if let Err(e) = state.store.note(&Line::Paid(number)) {
+        soulshale_plugin::error!("trade {number} could not be confirmed in the journal: {e}");
     }
     let ctx = view.ctx;
     let write = || -> Result<()> {

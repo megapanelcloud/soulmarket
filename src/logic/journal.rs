@@ -1,9 +1,11 @@
 //! The record that makes a trade survive a killed server.
 //!
 //! The server saves a player's inventory and the chest together, the economy plugin saves money
-//! at once. So a trade is noted before its items move, and the number of the trade is put on the
-//! trading player, to be saved with the inventory. After a crash, a noted trade whose number the
-//! saved player does not carry did not happen to the items, and its money goes back.
+//! at once. So a trade is noted before its money and items move, and the number of the trade is
+//! put on the trading player, to be saved with the inventory. After a crash, a noted trade whose
+//! number the saved player does not carry did not happen to the items, and its money goes back.
+//! A server killed between the note and the confirmation that the money moved is told apart by
+//! what the payer had before.
 
 use serde::{Deserialize, Serialize};
 
@@ -37,11 +39,25 @@ pub struct Open {
     /// The player whose saved data tells whether the items moved.
     pub client: String,
     pub moves: Vec<Move>,
+    /// What the payer had before the money moved.
+    #[serde(default)]
+    pub before: Cents,
+    /// The money is known to have moved.
+    #[serde(default)]
+    pub paid: bool,
+}
+
+impl Open {
+    /// Who pays in this trade; `None` when the money comes from nobody.
+    pub fn payer(&self) -> Option<&str> {
+        self.moves.iter().find_map(|m| m.from.as_deref())
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 pub enum Line {
     Open(Open),
+    Paid(i64),
     Done(i64),
 }
 
@@ -52,7 +68,7 @@ pub fn line(entry: &Line) -> Result<String, serde_json::Error> {
 }
 
 /// The trades of a journal file that are still open, oldest first. A line cut in half by a
-/// crash is left out: nothing of its trade had happened to the items yet.
+/// crash is left out: what it would have told had not happened yet.
 pub fn open_trades(text: &str) -> Vec<Open> {
     let mut open: Vec<Open> = Vec::new();
     for entry in text
@@ -61,6 +77,11 @@ pub fn open_trades(text: &str) -> Vec<Open> {
     {
         match entry {
             Line::Open(trade) => open.push(trade),
+            Line::Paid(number) => {
+                for trade in open.iter_mut().filter(|t| t.number == number) {
+                    trade.paid = true;
+                }
+            }
             Line::Done(number) => open.retain(|t| t.number != number),
         }
     }
@@ -72,12 +93,22 @@ pub fn committed(trade: &Open, mark: Option<i64>) -> bool {
     mark.is_some_and(|mark| mark >= trade.number)
 }
 
-/// The moves that undo a trade, last first. Money given out of nothing is left alone: the
-/// economy plugin holds it back until the items are saved and drops it itself, and taking it
-/// again here would take it twice.
-pub fn undo(trade: &Open) -> Vec<Move> {
+/// The moves that undo a trade, last first; `balance` is what the payer has now. Money given out
+/// of nothing is left alone: the economy plugin holds it back until the items are saved and drops
+/// it itself, and taking it again here would take it twice.
+pub fn undo(trade: &Open, balance: Cents) -> Vec<Move> {
+    let mut gone = trade.before.saturating_sub(balance);
     let paid = trade.moves.iter().filter(|m| m.from.is_some());
-    paid.rev().map(Move::reversed).collect()
+    let mut happened: Vec<&Move> = paid
+        .take_while(|m| {
+            // Without the confirmation only what the payer's account lacks happened.
+            let moved = trade.paid || gone >= m.cents;
+            gone = gone.saturating_sub(m.cents);
+            moved
+        })
+        .collect();
+    happened.reverse();
+    happened.into_iter().map(Move::reversed).collect()
 }
 
 /// The number of the next trade: it grows also over restarts and lost files.
@@ -105,6 +136,8 @@ mod tests {
                     cents: 5,
                 },
             ],
+            before: 1000,
+            paid: true,
         }
     }
 
@@ -115,6 +148,12 @@ mod tests {
         text += &line(&Line::Done(1)).unwrap();
         text += "{\"Open\":{\"numb";
         assert_eq!(open_trades(&text), vec![trade(2)]);
+        let mut unpaid = trade(3);
+        unpaid.paid = false;
+        let mut text = line(&Line::Open(unpaid.clone())).unwrap();
+        assert_eq!(open_trades(&text), vec![unpaid]);
+        text += &line(&Line::Paid(3)).unwrap();
+        assert_eq!(open_trades(&text), vec![trade(3)]);
     }
 
     #[test]
@@ -127,7 +166,7 @@ mod tests {
 
     #[test]
     fn undoing_runs_backwards() {
-        let undone = undo(&trade(1));
+        let undone = undo(&trade(1), 0);
         assert_eq!(undone[0].from, None);
         assert_eq!(undone[0].to.as_deref(), Some("o"));
         assert_eq!(undone[1].from.as_deref(), Some("o"));
@@ -142,7 +181,17 @@ mod tests {
             to: Some("c".to_owned()),
             cents: 100,
         }];
-        assert_eq!(undo(&sale), Vec::new());
+        assert_eq!(undo(&sale, 0), Vec::new());
+    }
+
+    #[test]
+    fn without_a_confirmation_the_balance_decides() {
+        let mut unpaid = trade(1);
+        unpaid.paid = false;
+        unpaid.moves[1].from = Some("c".to_owned());
+        assert_eq!(undo(&unpaid, 1000), Vec::new());
+        assert_eq!(undo(&unpaid, 900), vec![unpaid.moves[0].reversed()]);
+        assert_eq!(undo(&unpaid, 895).len(), 2);
     }
 
     #[test]

@@ -72,7 +72,12 @@ fn decide(trade: &Open) -> Option<Vec<Move>> {
     }
     match saved_mark(client) {
         Ok(mark) if journal::committed(trade, mark) => Some(Vec::new()),
-        Ok(_) => Some(journal::undo(trade)),
+        Ok(_) if trade.paid || trade.payer().is_none() => Some(journal::undo(trade, 0)),
+        Ok(_) => {
+            let payer = trade.payer().and_then(economy::uuid)?;
+            let balance = economy::known_balance(payer)?;
+            Some(journal::undo(trade, balance))
+        }
         Err(e) => {
             soulshale_plugin::warn!("trade {} cannot be checked: {e}", trade.number);
             None

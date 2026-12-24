@@ -1,6 +1,6 @@
 {
-  "soulmarket.button.right": "Right-click",
-  "soulmarket.button.left": "Left-click",
+  "soulmarket.button.right": "right-click",
+  "soulmarket.button.left": "left-click",
   "soulmarket.sign.empty": "%s (empty)",
   "soulmarket.shop.removed": "Your shop was removed.",
   "soulmarket.shop.refunded": "You got %s of the creation fee back.",
@@ -16,7 +16,7 @@
   "soulmarket.create.bad_quantity": "No shop: line 2 needs the amount per click, a number from 1 to %s.",
   "soulmarket.create.bad_price": "No shop: line 3 needs prices like B 10 : S 5.",
   "soulmarket.create.no_item_line": "No shop: line 4 needs an item name, or ? to take it from the chest.",
-  "soulmarket.create.ambiguous_item": "No shop: several items match (%s). Write more of the name.",
+  "soulmarket.create.ambiguous_item": "No shop: which item do you mean? %s. Write its full name.",
   "soulmarket.create.unknown_item": "No shop: there is no item called %s. Try ? with the item in the chest, or /iteminfo.",
   "soulmarket.create.blocked_item": "This item cannot be traded on this server.",
   "soulmarket.create.no_chest": "No shop: put the sign on a chest, barrel or shulker box.",

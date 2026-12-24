@@ -154,6 +154,8 @@ mod tests {
                 to: None,
                 cents: 1,
             }],
+            before: 1,
+            paid: false,
         };
         let (store, open) = Store::open(&folder).unwrap();
         assert!(open.is_empty());

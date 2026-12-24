@@ -37,6 +37,10 @@ pub fn fit(name: &str, width: usize) -> String {
     joined.join(" ").chars().take(width).collect()
 }
 
+fn path(key: &str) -> &str {
+    key.strip_prefix("minecraft:").unwrap_or(key)
+}
+
 /// What an item line names.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Found<'a> {
@@ -47,7 +51,8 @@ pub enum Found<'a> {
 }
 
 /// The item a player means: the full name, spaces and underscores aside, or the beginning of
-/// every word (`Ir Ing`).
+/// every word (`Ir Ing`). Words that only begin a longer name (`Iron`) are answered with what
+/// they may mean, never with a choice made for the player.
 pub fn find<'a>(query: &str, keys: &'a [String]) -> Found<'a> {
     let query = query.trim().to_lowercase();
     let query = query.strip_prefix("minecraft:").unwrap_or(&query);
@@ -56,29 +61,32 @@ pub fn find<'a>(query: &str, keys: &'a [String]) -> Found<'a> {
     if wanted.is_empty() {
         return Found::None;
     }
-    let path = |key: &'a str| key.strip_prefix("minecraft:").unwrap_or(key);
     if let Some(key) = keys.iter().find(|k| squashed(path(k)) == wanted) {
         return Found::One(key);
     }
     let words: Vec<&str> = query.split([' ', '_']).filter(|w| !w.is_empty()).collect();
-    let fits = |key: &'a str| {
+    let begins = |key: &'a str| {
         let names: Vec<&str> = path(key).split('_').collect();
-        names.len() == words.len() && names.iter().zip(&words).all(|(n, w)| n.starts_with(w))
+        names.len() >= words.len() && names.iter().zip(&words).all(|(n, w)| n.starts_with(w))
     };
     let mut found: Vec<&str> = keys
         .iter()
         .map(String::as_str)
-        .filter(|k| fits(k))
+        .filter(|k| begins(k))
         .collect();
-    match found.len() {
-        0 => Found::None,
-        1 => found.pop().map_or(Found::None, Found::One),
-        _ => {
-            found.sort_by_key(|k| (k.len(), *k));
-            found.truncate(3);
-            Found::Several(found)
+    let complete = |key: &str| path(key).split('_').count() == words.len();
+    if found.iter().any(|k| complete(k)) {
+        found.retain(|k| complete(k));
+        if let [only] = found[..] {
+            return Found::One(only);
         }
     }
+    if found.is_empty() {
+        return Found::None;
+    }
+    found.sort_by_key(|k| (k.len(), *k));
+    found.truncate(3);
+    Found::Several(found)
 }
 
 #[cfg(test)]
@@ -116,11 +124,11 @@ mod tests {
         assert_eq!(find("Stone", &keys), Found::One("minecraft:stone"));
         assert_eq!(
             find("Iron", &keys),
-            Found::None,
+            Found::Several(vec!["minecraft:iron_ingot", "minecraft:iron_nugget"]),
             "one word does not name two"
         );
         assert_eq!(find("i n", &keys), Found::One("minecraft:iron_nugget"));
-        assert_eq!(find("Ir", &keys), Found::None);
+        assert!(matches!(find("Ir", &keys), Found::Several(_)));
         assert!(matches!(find("iron i", &keys), Found::One(_)));
         assert!(matches!(find("i i", &keys), Found::One(_)));
         assert_eq!(find("", &keys), Found::None);

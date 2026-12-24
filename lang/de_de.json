@@ -16,7 +16,7 @@
   "soulmarket.create.bad_quantity": "Kein Shop: In Zeile 2 gehört die Menge pro Klick, eine Zahl von 1 bis %s.",
   "soulmarket.create.bad_price": "Kein Shop: In Zeile 3 gehören Preise wie B 10 : S 5.",
   "soulmarket.create.no_item_line": "Kein Shop: In Zeile 4 gehört ein Itemname, oder ? für das Item aus der Kiste.",
-  "soulmarket.create.ambiguous_item": "Kein Shop: Mehrere Items passen (%s). Schreib mehr vom Namen.",
+  "soulmarket.create.ambiguous_item": "Kein Shop: Welches Item meinst du? %s. Schreib den ganzen Namen.",
   "soulmarket.create.unknown_item": "Kein Shop: Ein Item %s gibt es nicht. Nimm ? mit dem Item in der Kiste, oder /iteminfo.",
   "soulmarket.create.blocked_item": "Dieses Item darf auf diesem Server nicht gehandelt werden.",
   "soulmarket.create.no_chest": "Kein Shop: Bring das Schild an einer Kiste, einem Fass oder einer Shulkerkiste an.",
