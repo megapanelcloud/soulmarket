@@ -25,6 +25,7 @@ pub mod notices;
 pub mod permissions;
 pub mod placeholders;
 pub mod record;
+pub mod seen;
 pub mod shops;
 pub mod state;
 pub mod storage;

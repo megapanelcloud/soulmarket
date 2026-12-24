@@ -169,6 +169,8 @@ pub fn on_place(state: &Arc<State>, ctx: &Ctx<'_>, e: &mut PlayerBlockEvent<'_>)
         return Ok(());
     }
     if settings.is_container(&block.key) {
+        // It may have joined a shop's chest.
+        state.seen.forget();
         let waiting = reconnect::waiting(&view, pos, player);
         if !waiting.is_empty() {
             reconnect::later(state, e.world(), pos, player, waiting)?;

@@ -81,7 +81,7 @@ fn lines(settings: &Settings, shop: &Shop, item: Option<&Item>, empty: bool) -> 
     .map(Text::from)
 }
 
-/// Keeps the data of a shop on its sign.
+/// Keeps the data of a shop on its sign. [`State::seen`] is to be forgotten after it.
 pub fn save(view: &View<'_>, pos: BlockPos, shop: &Shop) -> Result<()> {
     let data = shop
         .encode()
@@ -146,6 +146,7 @@ pub fn register(state: &State, world: WorldHandle, pos: BlockPos, shop: &Shop) {
 /// A shop whose sign is gone: off the list, its item gone, the fee paid back once to an owner
 /// who broke it.
 pub fn gone(state: &State, view: &View<'_>, pos: BlockPos, shop: &Shop, by: Uuid, by_owner: bool) {
+    state.seen.forget();
     display::remove(view, shop);
     let (Some(owner), Some(place)) = (shop.owner_id(), shop_place(view.world, pos)) else {
         record::removed(state, view.world, pos, shop, by);

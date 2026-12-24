@@ -73,16 +73,24 @@ fn shop_container(state: &State, view: &View<'_>, at: Vec3) -> Option<BlockPos> 
         y: at.y.floor() as i32,
         z: at.z.floor() as i32,
     };
+    let shop = state.seen.get(view.world, pos).unwrap_or_else(|| {
+        let shop = is_shop_container(state, view, pos);
+        state.seen.note(view.world, pos, shop);
+        shop
+    });
+    shop.then_some(pos)
+}
+
+fn is_shop_container(state: &State, view: &View<'_>, pos: BlockPos) -> bool {
     if !state.settings().is_container(&view.block(pos).key) {
-        return None;
+        return false;
     }
     let halves = view.halves(pos);
-    let shop = view.shops_touching(pos).into_iter().any(|f| {
+    view.shops_touching(pos).into_iter().any(|f| {
         f.shop
             .container
             .is_some_and(|o| holds(&halves, add(f.pos, o)))
-    });
-    shop.then_some(pos)
+    })
 }
 
 /// Hoppers and hopper minecarts may fill a shop's container, not empty it. The signs of a shop

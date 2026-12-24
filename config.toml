@@ -1,7 +1,7 @@
 # SoulMarket. Read again with /market reload.
 config-version = 1
 
-# The language of signs, menus and the console. Chat messages follow each player's own language.
+# The language of signs and the console. Chat messages and menus follow each player's own language.
 # Shipped: en_us, de_de.
 language = "en_us"
 

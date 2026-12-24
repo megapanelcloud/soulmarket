@@ -11,6 +11,7 @@ use crate::logic::journal::{Move, Open};
 use crate::logic::unsaved::Unsaved;
 use crate::menus::info::Session;
 use crate::notices::Batch;
+use crate::seen::Seen;
 use crate::storage::Store;
 use crate::world::{Blocks, View};
 
@@ -45,6 +46,8 @@ pub struct State {
     pub told_owed: Mutex<HashSet<i64>>,
     /// Trades not yet known to be on the disk.
     pub unsaved: Mutex<Unsaved>,
+    /// Which containers hoppers found to be a shop's.
+    pub seen: Seen,
 }
 
 pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -70,6 +73,7 @@ impl State {
             owed: Mutex::default(),
             told_owed: Mutex::default(),
             unsaved: Mutex::default(),
+            seen: Seen::default(),
         }
     }
 
@@ -102,6 +106,8 @@ impl State {
             .settings
             .write()
             .unwrap_or_else(PoisonError::into_inner) = Arc::new(settings);
+        // Which blocks count as containers may be another list now.
+        self.seen.forget();
     }
 
     /// The server knows its items once it has its data, so not before `enable`.

@@ -41,6 +41,8 @@ struct Journal {
     size: usize,
     compact_at: usize,
     open: Vec<Open>,
+    /// A write failed and may have left half a line.
+    broken: bool,
 }
 
 impl Journal {
@@ -58,12 +60,21 @@ impl Journal {
             // Many open trades must not make every line rewrite them.
             compact_at: COMPACT_AT.max(kept.len().saturating_mul(2)),
             open,
+            broken: false,
         })
     }
 
     fn append(&mut self, line: &Line) -> io::Result<()> {
-        let text = journal::line(line)?;
-        self.file.write_all(text.as_bytes())?;
+        let mut text = journal::line(line)?;
+        // Ends what a failed write left, which would swallow this line.
+        if self.broken {
+            text.insert(0, '\n');
+        }
+        if let Err(e) = self.file.write_all(text.as_bytes()) {
+            self.broken = true;
+            return Err(e);
+        }
+        self.broken = false;
         journal::apply(&mut self.open, line.clone());
         self.size = self.size.saturating_add(text.len());
         if self.size > self.compact_at {
@@ -231,6 +242,31 @@ mod tests {
         assert_eq!(store.read(|a| a.get("a").map(|a| a.earned)), Some(5));
         store.done(7);
         assert!(Store::open(&folder).unwrap().1.is_empty());
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_line_after_a_failed_write_stands_on_its_own() {
+        let folder = folder("halfline");
+        let (store, _) = Store::open(&folder).unwrap();
+        let path = folder.join(JOURNAL);
+        // What a full disk leaves behind: part of a line, and an error.
+        lock(&store.journal)
+            .file
+            .write_all(b"{\"Open\":{\"numb")
+            .unwrap();
+        lock(&store.journal).broken = true;
+        let trade = Open {
+            number: 3,
+            client: "c".to_owned(),
+            moves: Vec::new(),
+            before: 0,
+            paid: false,
+            refund: false,
+        };
+        store.note(&Line::Open(trade.clone())).unwrap();
+        let text = fs::read_to_string(path).unwrap();
+        assert_eq!(journal::open_trades(&text), vec![trade]);
         fs::remove_dir_all(folder).unwrap();
     }
 

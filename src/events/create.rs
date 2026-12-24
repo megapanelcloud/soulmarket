@@ -155,6 +155,7 @@ fn open(
         }
         return Err(e);
     }
+    state.seen.forget();
     shops::register(state, view.world, pos, &shop);
     announce(state, player, &shop, item.as_ref());
     Ok(())
@@ -231,6 +232,7 @@ pub fn reconnect(
     shop.display = None;
     show_item(state, view, pos, &mut shop, item.as_ref());
     shops::save(view, pos, &shop)?;
+    state.seen.forget();
     shops::write_sign(state, view, pos, &shop, item.as_ref())?;
     let settings = state.settings();
     tell(&settings, player, Tone::Good, "shop.reconnected", []);
