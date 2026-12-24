@@ -22,7 +22,7 @@ It explains owners and threads, where to look up events and functions, and the r
 - No `unwrap`, `expect` or `panic` outside tests; return errors and log them readably.
 - Never block the server: files, databases and the network go to the background. The one exception is the
   trade journal, one short line that has to be written before money moves (and rewritten when it reaches
-  64 KiB).
+  64 KiB or a write failed).
 - No credentials in code, no dead code, no copied blocks.
 - Dependencies only when really needed, with a fitting licence and a fixed version; `Cargo.lock` is committed.
   After a change of dependencies or toolchain run `scripts/third-party-licenses.py`.

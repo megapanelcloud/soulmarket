@@ -76,5 +76,6 @@ colors stay readable on dark wood. A sign takes new colors with its next trade.
 `plugins/soulmarket/accounts.json` holds each owner's shop places and statistics. A file that cannot be
 read is renamed to `accounts.json.broken-<time>` and the plugin starts with an empty one; counts,
 earnings and fee refunds of existing shops then start from nothing. `trades.log` is the journal of trades
-that are not saved yet and of refunds still to be paid; do not delete it. A shop itself is kept on its
+that are not saved yet and of refunds still to be paid; do not delete it. While it cannot be written,
+nothing is traded and no shop is made; the server log says so once. A shop itself is kept on its
 sign.

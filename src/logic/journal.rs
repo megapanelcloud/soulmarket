@@ -45,12 +45,28 @@ pub struct Open {
     /// The money is known to have moved.
     #[serde(default)]
     pub paid: bool,
-    /// Not a trade: the moves are a fee to give back, which the economy did not take before.
+    /// Money still due: the moves are made as they are, nothing is left to find out.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub refund: bool,
+    /// What is due comes from a trade that did not happen, not from a fee.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub undone: bool,
 }
 
 impl Open {
+    /// What is due when the items of this trade did not move.
+    pub fn due(&self, moves: Vec<Move>) -> Open {
+        Open {
+            number: self.number,
+            client: self.client.clone(),
+            moves,
+            before: 0,
+            paid: true,
+            refund: true,
+            undone: !self.refund || self.undone,
+        }
+    }
+
     /// Who pays in this trade; `None` when the money comes from nobody.
     pub fn payer(&self) -> Option<&str> {
         self.moves.iter().find_map(|m| m.from.as_deref())
@@ -73,7 +89,11 @@ pub fn line(entry: &Line) -> Result<String, serde_json::Error> {
 /// Takes one line into the list of open trades.
 pub fn apply(open: &mut Vec<Open>, entry: Line) {
     match entry {
-        Line::Open(trade) => open.push(trade),
+        // A second line of a trade takes the place of the first.
+        Line::Open(trade) => {
+            open.retain(|t| t.number != trade.number);
+            open.push(trade);
+        }
         Line::Paid(number) => {
             for trade in open.iter_mut().filter(|t| t.number == number) {
                 trade.paid = true;
@@ -152,6 +172,7 @@ mod tests {
             before: 1000,
             paid: true,
             refund: false,
+            undone: false,
         }
     }
 
@@ -168,6 +189,23 @@ mod tests {
         assert_eq!(open_trades(&text), vec![unpaid]);
         text += &line(&Line::Paid(3)).unwrap();
         assert_eq!(open_trades(&text), vec![trade(3)]);
+    }
+
+    #[test]
+    fn what_is_due_takes_the_place_of_its_trade() {
+        let back = vec![trade(1).moves[0].reversed()];
+        let due = trade(1).due(back.clone());
+        assert!(due.refund && due.undone);
+        assert_eq!(due.moves, back);
+        let mut text = line(&Line::Open(trade(1))).unwrap();
+        text += &line(&Line::Open(due.clone())).unwrap();
+        assert_eq!(open_trades(&text), vec![due.clone()]);
+        // A fee that is due stays a fee.
+        let fee = Open {
+            refund: true,
+            ..trade(2)
+        };
+        assert!(!fee.due(Vec::new()).undone);
     }
 
     #[test]

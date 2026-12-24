@@ -6,6 +6,7 @@ pub mod item_names;
 pub mod journal;
 pub mod lock;
 pub mod money;
+pub mod refund;
 pub mod shop;
 pub mod sign;
 pub mod slots;

@@ -7,6 +7,7 @@ use soulshale_plugin::nbt::{Compound, Nbt};
 use soulshale_plugin::{OfflinePlayer, Owner, Result, Uuid, scheduler};
 
 use super::MARK;
+use crate::logic::journal::Line;
 use crate::state::{State, lock};
 
 /// Ticks between two looks at the disk.
@@ -33,12 +34,13 @@ fn schedule(state: &Arc<State>) {
 }
 
 fn look(state: &Arc<State>) {
-    let players = lock(&state.unsaved).players();
+    let players = lock(&state.unsaved).due();
     for player in players {
         match on_disk(Uuid::from_u128(player)) {
             Ok(Some(mark)) => {
                 let done = lock(&state.unsaved).saved(player, mark);
-                done.into_iter().for_each(|number| state.store.done(number));
+                done.into_iter()
+                    .for_each(|number| state.store.record(Line::Done(number)));
             }
             Ok(None) => {}
             Err(e) => soulshale_plugin::debug!("saved player data cannot be checked: {e}"),

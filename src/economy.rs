@@ -89,13 +89,10 @@ pub fn apply(movement: &Move) -> Result<(), Failure> {
     }
 }
 
-/// Runs moves in order; when one fails, the earlier ones are taken back.
+/// Runs moves in order; the error says how many went through before one failed.
 pub fn apply_all(moves: &[Move]) -> Result<(), (usize, Failure)> {
     for (at, movement) in moves.iter().enumerate() {
-        if let Err(why) = apply(movement) {
-            undo(moves.get(..at).unwrap_or_default());
-            return Err((at, why));
-        }
+        apply(movement).map_err(|why| (at, why))?;
     }
     Ok(())
 }

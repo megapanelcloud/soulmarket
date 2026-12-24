@@ -132,7 +132,7 @@ uses the server's placeholder service:
 | `%soulmarket_earned%` | money earned through shops | `287.51` |
 | `%soulmarket_spent%` | money spent through own shops | `75.00` |
 | `%soulmarket_notifications%` | shop messages | `on`, `off` |
-| `%soulmarket_version%` | the plugin's version | `0.1.2` |
+| `%soulmarket_version%` | the plugin's version | `0.1.3` |
 
 ## Settings
 
@@ -149,6 +149,13 @@ Containers, limits, taxes, fees, what sneaking does, colors, sounds and more: se
   shop sign (sneak, or creative mode), even when the shop on it is somebody else's; the shop then ends
   without a fee refund. Break such a shop before you remove your lock: without the lock the chest counts as
   free, and it cannot be locked again while somebody else's shop is on it.
+- **Every shop chest needs its own `[Private]` sign**, on the chest itself (on either half of a double
+  chest). With LockBlock's `protect.connect-containers = true` one sign also locks the containers of the
+  same kind next to it, but its owner counts as the owner of the lock only on the chest that carries the
+  sign, and a connected chest takes no second `[Private]` sign. Leave a gap between shop chests.
+- A lock whose first name is a group, such as `[Builders]`, belongs to all its members, but counts only
+  while the member in question is online: a member's shop on such a chest trades only while they are on
+  the server, and every other member can remove it.
 - While a shop's owner is away, LockBlock answers by the UUID on the lock's sign, which it saves when the
   player uses the chest while online.
 - **Use LockBlock 1.2.0 or later.** With an older version no shop can be made on a locked chest, shops on
@@ -160,6 +167,11 @@ Containers, limits, taxes, fees, what sneaking does, colors, sounds and more: se
   is left to the economy plugin: SoulBasics saves it together with the player. An economy plugin that writes
   such payments at once can, if the server is killed within a quarter of a second after the sale, leave the
   player with the money and the items.
+- While the server cannot write the data folder of SoulMarket (a full disk, wrong file rights), shops
+  stay protected, but nothing is traded and no shop is made. Trading starts again by itself once it can
+  be written.
+- Money that is due, from a trade that did not happen, is taken off the journal before it is paid. A
+  server killed within that instant does not pay it again; it is then missing.
 - Two settings open a way to take from shops, so both are off: with `protection.hoppers-take = true`
   anybody can empty a shop with a hopper under its chest, and with `shops.allow-sell-above-buy = true`
   a shop that pays more than it asks can be drained of money.

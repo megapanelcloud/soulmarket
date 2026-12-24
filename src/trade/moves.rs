@@ -12,7 +12,7 @@ use crate::logic::money::{self, Cents};
 use crate::logic::shop::Owner;
 use crate::logic::trade::Side;
 use crate::permissions as node;
-use crate::state::State;
+use crate::state::{State, lock};
 use crate::texts::{Tone, tell};
 use crate::world::View;
 
@@ -99,6 +99,26 @@ fn refusal(side: Side, at: usize, why: Failure) -> &'static str {
     }
 }
 
+/// Takes back the money `moved` for a trade that did not happen; `false` when some of it is
+/// still to come.
+fn roll_back(state: &State, note: &Open, moved: &[Move]) -> bool {
+    let (deposits, paid): (Vec<Move>, Vec<Move>) =
+        moved.iter().cloned().partition(|m| m.from.is_none());
+    // Money from nobody is not paid to anyone and goes at once: written down, it would be taken
+    // again after a kill that the economy plugin already dropped it with.
+    economy::undo(&deposits);
+    if paid.is_empty() {
+        state.store.record(Line::Done(note.number));
+        return true;
+    }
+    let back = paid.iter().rev().map(Move::reversed).collect();
+    commit::keep(state, note.due(back));
+    commit::give_back(state);
+    !lock(&state.owed)
+        .iter()
+        .any(|due| due.number == note.number)
+}
+
 pub(super) fn carry_out(
     state: &Arc<State>,
     view: &View<'_>,
@@ -118,24 +138,26 @@ pub(super) fn carry_out(
         before: 0,
         paid: false,
         refund: false,
+        undone: false,
     };
     let payer = note.payer().and_then(economy::uuid);
     note.before = payer.map_or(0, economy::balance);
     // Noted before the money moves, so a killed server leaves no payment without a record.
-    if let Err(e) = state.store.note(&Line::Open(note)) {
-        tell(settings, trade.client, Tone::Bad, "trade.failed", []);
-        soulshale_plugin::error!("the journal cannot be written, nothing is traded: {e}");
+    if state.store.note(&Line::Open(note.clone())).is_err() {
+        let (found, client) = (trade.found, trade.client);
+        feedback::refused(state, view, settings, found, client, "error.journal");
         return Ok(());
     }
     if let Err((at, why)) = economy::apply_all(&payment.moves) {
-        state.store.done(number);
+        let back = roll_back(state, &note, payment.moves.get(..at).unwrap_or_default());
         let key = refusal(trade.side, at, why);
         feedback::refused(state, view, settings, trade.found, trade.client, key);
+        if !back {
+            tell(settings, trade.client, Tone::Bad, "trade.refund_later", []);
+        }
         return Ok(());
     }
-    if let Err(e) = state.store.note(&Line::Paid(number)) {
-        soulshale_plugin::error!("trade {number} could not be confirmed in the journal: {e}");
-    }
+    state.store.record(Line::Paid(number));
     let ctx = view.ctx;
     let write = || -> Result<()> {
         if let (Some(chest), Some(changes)) = (&trade.chest, &chest_changes) {
@@ -149,9 +171,12 @@ pub(super) fn carry_out(
         if let (Some(chest), Some(changes)) = (&trade.chest, &chest_changes) {
             chest.restore(ctx, changes);
         }
-        economy::undo(&payment.moves);
-        state.store.done(number);
-        tell(settings, trade.client, Tone::Bad, "trade.failed", []);
+        let key = if roll_back(state, &note, &payment.moves) {
+            "trade.failed"
+        } else {
+            "trade.refund_later"
+        };
+        tell(settings, trade.client, Tone::Bad, key, []);
         return Err(e);
     }
     commit::save(state, view, trade.client, number, &payment.moves)?;

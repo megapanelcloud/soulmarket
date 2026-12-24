@@ -20,6 +20,7 @@ use crate::logic::sign::Request;
 use crate::shops;
 use crate::state::State;
 use crate::texts::{Tone, sentence, tell, value};
+use crate::trade;
 use crate::world::{Found, View, add};
 
 /// Why there is no shop: the key of a message and what fills it.
@@ -89,7 +90,7 @@ type Planned = Option<(Shop, Option<Item>)>;
 
 /// The shop the sign asks for; `None` when the sign is not meant as one.
 fn plan(
-    state: &State,
+    state: &Arc<State>,
     view: &View<'_>,
     pos: BlockPos,
     player: Uuid,
@@ -104,6 +105,9 @@ fn plan(
     // Bare numbers without a chest are somebody's list.
     if !request.marked && container.is_none() {
         return Ok(Ok(None));
+    }
+    if !trade::ready(state) {
+        return Ok(Err(Refusal::new("create.no_journal")));
     }
     let owner = passed!(checks::owner(&settings, player, &request.owner));
     passed!(checks::permissions_and_prices(&settings, player, request));

@@ -4,6 +4,24 @@
 > **Use 0.1.2 or later.** 0.1.0 and 0.1.1 were never released publicly and have faults that can cost
 > players items or money. Their tags are kept for the history only: do not build or run them.
 
+## 0.1.3
+
+Update from 0.1.2 by replacing the package; shops and `config.toml` stay.
+
+### Changed
+
+- While the data folder cannot be written, SoulMarket still loads and protects shops; trading and new
+  shops are paused with a message until it can be written.
+- Saved player data that cannot be read is looked at less and less often, up to once a minute.
+
+### Fixed
+
+- A refund could be paid again after every restart while the trade journal could not be written.
+- Money of a trade that did not happen, and that could not be paid back at once, stays due until it is
+  paid.
+- The message and README for a locked chest under LockBlock's `connect-containers`, and the README on
+  locks of a group.
+
 ## 0.1.2
 
 Update from 0.1.1 by replacing the package; shops and `config.toml` stay. **Needs Soulshale

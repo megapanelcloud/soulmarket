@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use soulshale_plugin::{Ctx, Result, Uuid, World, WorldHandle, registry_entries};
 
 use crate::config::Settings;
-use crate::logic::journal::{Move, Open};
+use crate::logic::journal::Open;
 use crate::logic::unsaved::Unsaved;
 use crate::menus::info::Session;
 use crate::notices::Batch;
@@ -40,8 +40,8 @@ pub struct State {
     pub warned: Mutex<HashMap<String, Instant>>,
     /// Trades the last run left open, until the server has read its players.
     pub open: Mutex<Vec<Open>>,
-    /// Trades whose money is still to be given back, each with the moves that do it.
-    pub owed: Mutex<Vec<(Open, Vec<Move>)>>,
+    /// Money still to be given back.
+    pub owed: Mutex<Vec<Open>>,
     /// Owed notes whose money could not be given back was said once.
     pub told_owed: Mutex<HashSet<i64>>,
     /// Trades not yet known to be on the disk.

@@ -24,7 +24,7 @@ use crate::state::State;
 use crate::texts::{Tone, tell};
 use crate::world::{Found, View, add};
 
-pub use commit::{MARK, give_back, owe, recover};
+pub use commit::{MARK, give_back, owe, ready, recover};
 pub use moves::{tax_account, unknown_tax_account, warn_unknown_tax_account};
 
 /// How far a player may be from the sign, also for the menu.
@@ -116,7 +116,7 @@ fn barred(settings: &Settings, shop: &Shop, client: Uuid, side: Side) -> Result<
 }
 
 fn check<'a>(
-    state: &State,
+    state: &Arc<State>,
     view: &View<'_>,
     settings: &Settings,
     found: &'a Found,
@@ -147,6 +147,9 @@ fn check<'a>(
     };
     if price > 0 && !economy::available() {
         return Ok(Err(Stop("error.no_economy")));
+    }
+    if !commit::ready(state) {
+        return Ok(Err(Stop("error.journal")));
     }
     let chest = match shop.container {
         Some(offset) if shop.owner != Owner::Admin => {

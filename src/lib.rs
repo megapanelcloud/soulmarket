@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use soulshale_plugin::{Concurrent, ConcurrentPlugin, Ctx, Error, Load, Result, data_dir};
+use soulshale_plugin::{Concurrent, ConcurrentPlugin, Ctx, Load, Result, data_dir};
 
 use crate::config::Settings;
 use crate::state::State;
@@ -62,8 +62,8 @@ impl ConcurrentPlugin for SoulMarket {
         let settings = start_settings();
         texts::use_language(&settings);
         permissions::register(load, settings.shops.limits.keys())?;
-        let (store, open) = Store::open(&data_dir()?)
-            .map_err(|e| Error::msg(format!("the data of the plugin cannot be read: {e}")))?;
+        // Loads also with files it cannot write: shops stay protected, only trading stops.
+        let (store, open) = Store::open(&data_dir()?);
         let lock_events = [
             load.event_kind("lockblock:check")?,
             load.event_kind("lockblock:owner")?,

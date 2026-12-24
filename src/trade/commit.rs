@@ -7,6 +7,7 @@ use soulshale_plugin::{Ctx, ErrorCode, OfflinePlayer, Owner, Result, Uuid, raw, 
 use super::confirm;
 use crate::economy;
 use crate::logic::journal::{self, Line, Move, Open};
+use crate::logic::refund::{self, Stopped};
 use crate::state::{State, lock};
 use crate::texts::{self, Tone};
 use crate::world::View;
@@ -58,13 +59,13 @@ enum Verdict {
 }
 
 /// `None`: it cannot be told yet.
-fn decide(trade: &Open) -> Option<Verdict> {
+fn decide(trade: &Open, at_start: bool) -> Option<Verdict> {
     if trade.refund {
         return Some(Verdict::Undo(trade.moves.clone()));
     }
     let client = economy::uuid(&trade.client)?;
-    // An online player at this point means the plugin was reloaded: the server has the items.
-    if matches!(OfflinePlayer::of(client).online(), Ok(Some(_))) {
+    // An online player at the start means the plugin was reloaded: the server has the items.
+    if at_start && matches!(OfflinePlayer::of(client).online(), Ok(Some(_))) {
         return Some(Verdict::Saved(client));
     }
     Some(match confirm::saved_mark(client) {
@@ -85,81 +86,107 @@ fn decide(trade: &Open) -> Option<Verdict> {
 /// Settles the trades the last run left open, once the server has read its players.
 pub fn recover(state: &Arc<State>) {
     let open = std::mem::take(&mut *lock(&state.open));
-    for trade in &open {
-        match decide(trade) {
+    settle(state, &open, true);
+}
+
+fn settle(state: &Arc<State>, open: &[Open], at_start: bool) {
+    for trade in open {
+        match decide(trade, at_start) {
             Some(Verdict::Saved(client)) => confirm::await_disk(state, client, trade.number),
-            Some(Verdict::Undo(moves)) if moves.is_empty() => state.store.done(trade.number),
-            Some(Verdict::Undo(moves)) => lock(&state.owed).push((trade.clone(), moves)),
+            Some(Verdict::Undo(moves)) if moves.is_empty() => {
+                state.store.record(Line::Done(trade.number));
+            }
+            Some(Verdict::Undo(moves)) => keep(state, trade.due(moves)),
             None => {}
         }
     }
     give_back(state);
 }
 
+/// Whether the journal takes writes; without it nothing is traded and no shop is made. Once it
+/// does again, what waited for that is done.
+pub fn ready(state: &Arc<State>) -> bool {
+    if let Some(open) = state.store.read_files() {
+        settle(state, &open, false);
+    }
+    let waited = state.store.failing();
+    if state.store.writable().is_err() {
+        return false;
+    }
+    if waited {
+        state.store.save();
+        give_back(state);
+    }
+    true
+}
+
+/// Money to give back: in the journal from now on, and paid by [`give_back`].
+pub fn keep(state: &State, due: Open) {
+    state.store.record(Line::Open(due.clone()));
+    lock(&state.owed).push(due);
+}
+
 /// Keeps a fee the economy did not take back now, to be tried again when a player joins.
 pub fn owe(state: &State, player: String, movement: Move) {
+    soulshale_plugin::warn!("a fee cannot be given back yet, it is kept: {movement:?}");
     let due = Open {
         number: state.store.next_number(),
         client: player,
-        moves: vec![movement.clone()],
+        moves: vec![movement],
         before: 0,
         paid: true,
         refund: true,
+        undone: false,
     };
-    soulshale_plugin::warn!("a fee cannot be given back yet, it is kept: {movement:?}");
-    if let Err(e) = state.store.note(&Line::Open(due.clone())) {
-        soulshale_plugin::error!("the fee could not be noted in the journal: {e}");
-    }
-    lock(&state.owed).push((due, vec![movement]));
+    keep(state, due);
 }
 
-/// Returns the money of trades that did not happen, and fees still due. What the economy cannot
-/// do now is tried again when a player joins.
+/// Returns the money of trades that did not happen, and fees still due. What cannot be done now
+/// is tried again when a player joins.
 pub fn give_back(state: &State) {
     if !economy::available() {
         return;
     }
     let owed = std::mem::take(&mut *lock(&state.owed));
-    for (trade, moves) in owed {
-        // Closed before the money goes back: a server killed in between must not pay it twice.
-        state.store.done(trade.number);
-        let mut returned = 0;
-        for movement in &moves {
-            if let Err(why) = economy::apply(movement) {
+    for mut due in owed {
+        let note = |line| state.store.note(&line).is_ok();
+        let (paid, stopped) = refund::pay(&mut due, note, economy::apply);
+        for movement in &paid {
+            report(state, &due, movement);
+        }
+        match stopped {
+            None => continue,
+            // The store says why.
+            Some(Stopped::Journal) => {}
+            Some(Stopped::Refused { why, reopened }) => {
+                if !reopened {
+                    state.store.record(Line::Open(due.clone()));
+                }
                 // Once per start: it is tried again at every join.
-                if returned > 0 || lock(&state.told_owed).insert(trade.number) {
-                    let kept = if returned == 0 { "kept" } else { "lost" };
+                if lock(&state.told_owed).insert(due.number) {
                     soulshale_plugin::warn!(
-                        "money of note {} cannot be given back and is {kept} ({why:?}): {movement:?}",
-                        trade.number
+                        "money of note {} cannot be given back and is kept ({why:?}): {:?}",
+                        due.number,
+                        due.moves
                     );
                 }
-                break;
             }
-            returned += 1;
-            report(state, &trade, movement);
         }
-        if returned == 0 {
-            // Nothing moved: open again, for the next try.
-            if let Err(e) = state.store.note(&Line::Open(trade.clone())) {
-                soulshale_plugin::error!("note {} could not be kept open: {e}", trade.number);
-            }
-            lock(&state.owed).push((trade, moves));
-        }
+        lock(&state.owed).push(due);
     }
 }
 
 /// Says that money went back: to the log, and for a fee to its player.
-fn report(state: &State, trade: &Open, movement: &Move) {
-    if !trade.refund {
+fn report(state: &State, due: &Open, movement: &Move) {
+    if due.undone {
         soulshale_plugin::info!(
-            "trade {} was not saved before the server stopped, its money went back: {movement:?}",
-            trade.number
+            "trade {} did not happen, its money went back: {movement:?}",
+            due.number
         );
         return;
     }
     soulshale_plugin::info!("a fee that was due has been given back: {movement:?}");
-    if let Some(player) = economy::uuid(&trade.client) {
+    if let Some(player) = economy::uuid(&due.client) {
         let settings = state.settings();
         let amount = texts::value(&settings, economy::format(movement.cents));
         texts::tell(&settings, player, Tone::Good, "shop.refunded", [amount]);
