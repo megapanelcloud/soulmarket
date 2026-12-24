@@ -150,8 +150,10 @@ Containers, limits, taxes, fees, what sneaking does, colors, sounds and more: se
   without a fee refund. Break such a shop before you remove your lock: without the lock the chest counts as
   free, and it cannot be locked again while somebody else's shop is on it.
 - While a shop's owner is away, LockBlock answers by the UUID on the lock's sign, which it saves when the
-  player uses the chest while online. **This needs LockBlock 1.2.0.** With an older LockBlock no shop can be
-  made on a locked chest, and shops on chests locked earlier trade only while their owner is online.
+  player uses the chest while online.
+- **Use LockBlock 1.2.0 or later.** With an older version no shop can be made on a locked chest, shops on
+  chests that are already locked trade only while their owner is online, and the owner of a lock can neither
+  open nor break a chest under somebody else's shop.
 - Trades are safe when the server is killed. SoulMarket notes each one before money moves and keeps the
   note until the saved player data is on disk. A trade that did not get there, also one a player saw happen
   a moment before the kill, is taken back as a whole at the next start. What an admin shop **pays** a player
