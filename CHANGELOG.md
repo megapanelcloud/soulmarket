@@ -1,5 +1,9 @@
 # Changelog
 
+> [!WARNING]
+> **Use 0.1.2 or later.** 0.1.0 and 0.1.1 were never released publicly and have faults that can cost
+> players items or money. Their tags are kept for the history only: do not build or run them.
+
 ## 0.1.2
 
 Update from 0.1.1 by replacing the package; shops and `config.toml` stay. **Needs Soulshale
