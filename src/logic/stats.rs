@@ -16,6 +16,9 @@ pub struct Summary {
     /// Customers bought from the owner; else they sold to the owner.
     pub sold: bool,
     pub item: String,
+    /// The translation key of an item without a name of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     pub amount: u64,
     /// What the owner got (sold) or paid.
     pub cents: Cents,
@@ -54,17 +57,32 @@ impl Account {
     }
 
     /// Keeps a trade for when the owner comes back.
-    pub fn keep(&mut self, side: Side, item: &str, amount: u32, cents: Cents) {
+    pub fn keep(&mut self, side: Side, item: Named<'_>, amount: u32, cents: Cents) {
         if !add(&mut self.away, side, item, amount, cents) {
             self.more_away = self.more_away.saturating_add(1);
         }
     }
 }
 
+/// An item as a message names it: in words, and its translation key if it has no own name.
+#[derive(Clone, Copy, Debug)]
+pub struct Named<'a> {
+    pub name: &'a str,
+    pub key: Option<&'a str>,
+}
+
 /// Adds a trade to the summaries; `false` when a further line does not fit.
-pub fn add(list: &mut Vec<Summary>, side: Side, item: &str, amount: u32, cents: Cents) -> bool {
+pub fn add(
+    list: &mut Vec<Summary>,
+    side: Side,
+    item: Named<'_>,
+    amount: u32,
+    cents: Cents,
+) -> bool {
     let sold = side == Side::Buy;
-    if let Some(line) = list.iter_mut().find(|s| s.sold == sold && s.item == item) {
+    let same =
+        |s: &&mut Summary| s.sold == sold && s.item == item.name && s.key.as_deref() == item.key;
+    if let Some(line) = list.iter_mut().find(same) {
         line.amount = line.amount.saturating_add(u64::from(amount));
         line.cents = line.cents.saturating_add(cents);
         line.trades = line.trades.saturating_add(1);
@@ -75,7 +93,8 @@ pub fn add(list: &mut Vec<Summary>, side: Side, item: &str, amount: u32, cents: 
     }
     list.push(Summary {
         sold,
-        item: item.to_owned(),
+        item: item.name.to_owned(),
+        key: item.key.map(str::to_owned),
         amount: u64::from(amount),
         cents,
         trades: 1,
@@ -112,12 +131,16 @@ pub fn limit(default: u32, groups: impl IntoIterator<Item = u32>) -> Option<u32>
 mod tests {
     use super::*;
 
+    fn named(name: &str) -> Named<'_> {
+        Named { name, key: None }
+    }
+
     #[test]
     fn trades_of_one_item_add_up() {
         let mut account = Account::default();
-        account.keep(Side::Buy, "Stone", 64, 100);
-        account.keep(Side::Buy, "Stone", 32, 50);
-        account.keep(Side::Sell, "Stone", 1, 1);
+        account.keep(Side::Buy, named("Stone"), 64, 100);
+        account.keep(Side::Buy, named("Stone"), 32, 50);
+        account.keep(Side::Sell, named("Stone"), 1, 1);
         assert_eq!(account.away.len(), 2);
         assert_eq!(account.away[0].amount, 96);
         assert_eq!(account.away[0].cents, 150);
@@ -128,10 +151,26 @@ mod tests {
     fn the_list_of_the_away_has_an_end() {
         let mut account = Account::default();
         for n in 0..=MAX_AWAY {
-            account.keep(Side::Buy, &n.to_string(), 1, 1);
+            account.keep(Side::Buy, named(&n.to_string()), 1, 1);
         }
         assert_eq!(account.away.len(), MAX_AWAY);
         assert_eq!(account.more_away, 1);
+    }
+
+    #[test]
+    fn a_renamed_item_is_not_the_plain_one() {
+        let mut account = Account::default();
+        let plain = Named {
+            name: "Stone",
+            key: Some("block.minecraft.stone"),
+        };
+        account.keep(Side::Buy, plain, 1, 1);
+        account.keep(Side::Buy, named("Stone"), 1, 1);
+        assert_eq!(account.away.len(), 2);
+        // Accounts written before the key was kept still read.
+        let old = r#"{"away":[{"sold":true,"item":"Stone","amount":1,"cents":1,"trades":1}]}"#;
+        let old: Account = serde_json::from_str(old).unwrap();
+        assert_eq!(old.away[0].key, None);
     }
 
     #[test]

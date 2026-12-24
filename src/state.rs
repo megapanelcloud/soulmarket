@@ -22,6 +22,8 @@ pub struct State {
     pub blocks: Blocks,
     /// Every item type, for names on signs.
     pub item_keys: RwLock<Arc<Vec<String>>>,
+    /// The language each player's client told.
+    locales: Mutex<HashMap<u128, String>>,
     /// The last trade of each player.
     clicks: Mutex<HashMap<u128, Instant>>,
     /// The open shop menus.
@@ -48,6 +50,7 @@ impl State {
             store,
             blocks: Blocks::default(),
             item_keys: RwLock::default(),
+            locales: Mutex::default(),
             clicks: Mutex::default(),
             menus: Mutex::default(),
             batches: Mutex::default(),
@@ -59,6 +62,26 @@ impl State {
 
     pub fn settings(&self) -> Arc<Settings> {
         Arc::clone(&self.settings.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    pub fn set_locale(&self, player: Uuid, locale: &str) {
+        // Client input; a language code is short.
+        if locale.len() <= 16 {
+            lock(&self.locales).insert(player.to_u128(), locale.to_lowercase());
+        }
+    }
+
+    /// The settings with the language of this player's client, for menus: the server translates
+    /// chat for each player, but not the names and lore of items.
+    pub fn settings_for(&self, player: Uuid) -> Arc<Settings> {
+        let settings = self.settings();
+        match lock(&self.locales).get(&player.to_u128()) {
+            Some(locale) if *locale != settings.language => Arc::new(Settings {
+                language: locale.clone(),
+                ..(*settings).clone()
+            }),
+            _ => settings,
+        }
     }
 
     pub fn replace_settings(&self, settings: Settings) {
@@ -113,6 +136,7 @@ impl State {
     pub fn forget(&self, player: Uuid) {
         lock(&self.clicks).remove(&player.to_u128());
         lock(&self.menus).remove(&player.to_u128());
+        lock(&self.locales).remove(&player.to_u128());
     }
 }
 

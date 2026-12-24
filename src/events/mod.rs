@@ -32,6 +32,11 @@ fn register_players(load: &mut Load<SoulMarket, Concurrent>) -> Result<()> {
         .priority(Priority::HIGH)
         .ignore_cancelled()
         .handle(|p, ctx, e| sign::on_sign_change(&p.0, ctx, e))?;
+    // Sent as a player joins and on every change.
+    load.on::<event::PlayerClientOptions>().handle(|p, _, e| {
+        p.0.set_locale(e.player(), e.locale());
+        Ok(())
+    })?;
     load.on::<event::PlayerJoin>()
         .handle(|p, _, e| players::on_join(&p.0, e.player()))?;
     load.on::<event::PlayerLeave>().handle(|p, _, e| {

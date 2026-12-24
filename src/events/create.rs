@@ -19,7 +19,7 @@ use crate::logic::shop::{Owner, Shop};
 use crate::logic::sign::Request;
 use crate::shops;
 use crate::state::State;
-use crate::texts::{Tone, tell, value};
+use crate::texts::{Tone, sentence, tell, value};
 use crate::world::View;
 
 /// Why there is no shop: the key of a message and what fills it.
@@ -199,10 +199,8 @@ fn announce(state: &State, player: Uuid, shop: &Shop, item: Option<&Item>) {
         ["right", "left"]
     };
     let buttons = right_left.map(|b| {
-        value(
-            &settings,
-            crate::texts::local(&settings, &format!("button.{b}"), &[]),
-        )
+        let key = format!("button.{b}");
+        sentence(&settings, Tone::Value, &key, [])
     });
     tell(&settings, player, Tone::Plain, hint, buttons);
 }

@@ -9,7 +9,7 @@ use soulshale_plugin::{Component, Owner, Player, Uuid, scheduler};
 use crate::config::Settings;
 use crate::economy;
 use crate::logic::money::Cents;
-use crate::logic::stats::Summary;
+use crate::logic::stats::{Named, Summary};
 use crate::logic::trade::Side;
 use crate::state::{State, lock};
 use crate::texts::{self, Tone, line, sentence, value};
@@ -21,8 +21,27 @@ pub struct Batch {
     /// The customer's side.
     pub side: Side,
     pub item: String,
+    /// The translation key of an item without a name of its own.
+    pub key: Option<String>,
     pub amount: u32,
     pub cents: Cents,
+}
+
+impl Batch {
+    fn named(&self) -> Named<'_> {
+        Named {
+            name: &self.item,
+            key: self.key.as_deref(),
+        }
+    }
+}
+
+/// An item in a message: translated by the reader's client where it has no name of its own.
+fn item_name(settings: &Settings, name: &str, key: Option<&str>) -> Component {
+    match key {
+        Some(key) => Component::translatable(key).color(texts::color(settings, Tone::Value)),
+        None => value(settings, name),
+    }
 }
 
 fn online(player: Uuid) -> bool {
@@ -42,7 +61,7 @@ fn send_batch(settings: &Settings, owner: Uuid, batch: &Batch) {
         [
             value(settings, batch.customer.clone()),
             value(settings, batch.amount.to_string()),
-            value(settings, batch.item.clone()),
+            item_name(settings, &batch.item, batch.key.as_deref()),
             value(settings, economy::format(batch.cents)),
         ],
     );
@@ -62,7 +81,7 @@ pub fn trade(state: &Arc<State>, owner: Uuid, deal: Batch) {
         if settings.notifications.offline_summary {
             state.store.update(|accounts| {
                 let account = accounts.entry(id).or_default();
-                account.keep(deal.side, &deal.item, deal.amount, deal.cents);
+                account.keep(deal.side, deal.named(), deal.amount, deal.cents);
             });
         }
         return;
@@ -76,10 +95,12 @@ pub fn trade(state: &Arc<State>, owner: Uuid, deal: Batch) {
         let mut batches = lock(&state.batches);
         let waiting = batches.entry(owner.to_u128()).or_default();
         let first = waiting.is_empty();
-        match waiting
-            .iter_mut()
-            .find(|b| b.customer == deal.customer && b.side == deal.side && b.item == deal.item)
-        {
+        match waiting.iter_mut().find(|b| {
+            b.customer == deal.customer
+                && b.side == deal.side
+                && b.item == deal.item
+                && b.key == deal.key
+        }) {
             Some(same) => {
                 same.amount = same.amount.saturating_add(deal.amount);
                 same.cents = same.cents.saturating_add(deal.cents);
@@ -114,7 +135,7 @@ fn flush(state: &State, owner: Uuid) {
         state.store.update(|accounts| {
             let account = accounts.entry(id).or_default();
             for b in &waiting {
-                account.keep(b.side, &b.item, b.amount, b.cents);
+                account.keep(b.side, b.named(), b.amount, b.cents);
             }
         });
     }
@@ -187,7 +208,7 @@ fn report(settings: &Settings, player: Uuid, away: &[Summary], more: u32) {
             key,
             [
                 value(settings, s.amount.to_string()),
-                value(settings, s.item.clone()),
+                item_name(settings, &s.item, s.key.as_deref()),
                 value(settings, economy::format(s.cents)),
             ],
         );

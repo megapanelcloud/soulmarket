@@ -138,6 +138,12 @@ fn tell_owner(state: &Arc<State>, trade: &Trade<'_>, payment: &Payment) {
         customer,
         side: trade.side,
         item: trade.item.name(),
+        key: trade
+            .item
+            .custom_name
+            .is_none()
+            .then(|| trade.item.translation.clone())
+            .flatten(),
         amount: trade.amount,
         cents,
     };

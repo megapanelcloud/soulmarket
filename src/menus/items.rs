@@ -170,7 +170,7 @@ pub fn all(
     found: &Found,
     player: Uuid,
 ) -> Result<Vec<(u32, ItemStack)>> {
-    let settings = state.settings();
+    let settings = state.settings_for(player);
     let shop = &found.shop;
     let item = shop.item.as_deref().map(Item::parse).transpose()?;
     let owner = owns(found, player);

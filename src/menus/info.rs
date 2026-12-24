@@ -60,7 +60,7 @@ fn open(
     let Some(found) = view.shop_at(pos) else {
         return Ok(());
     };
-    let settings = state.settings();
+    let settings = state.settings_for(player);
     let title = Component::text(local(&settings, "menu.title", &[]));
     let title = Text::from(title.color(parse_color("dark_gray")));
     let mut menu = Menu::chest(ROWS, title);

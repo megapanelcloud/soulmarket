@@ -57,6 +57,7 @@ impl ConcurrentPlugin for SoulMarket {
             soulshale_plugin::error!("config.toml cannot be written: {e}");
         }
         let settings = start_settings();
+        texts::use_language(&settings);
         permissions::register(load, settings.shops.limits.keys())?;
         let (store, open) = Store::open(&data_dir()?)
             .map_err(|e| Error::msg(format!("the data of the plugin cannot be read: {e}")))?;

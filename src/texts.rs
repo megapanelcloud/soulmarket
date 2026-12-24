@@ -9,6 +9,8 @@ use soulshale_plugin::{Component, Player, Text, TextColor, Uuid, translations};
 use crate::config::Settings;
 use crate::logic::text::fill;
 
+const GERMAN: &str = include_str!("../lang/de_de.json");
+
 /// The English texts, for a language or key the server does not know.
 static ENGLISH: LazyLock<BTreeMap<String, String>> =
     LazyLock::new(|| serde_json::from_str(include_str!("../lang/en_us.json")).unwrap_or_default());
@@ -79,7 +81,17 @@ pub fn send(player: Uuid, text: Text) {
     let _ = Player::new(player).send(text);
 }
 
-/// A sentence in the language of the config, for signs, menus and the console.
+/// The language of players whose own is not shipped: the config's. German of other countries
+/// reads the German texts.
+pub fn use_language(settings: &Settings) {
+    let used = translations::set_default_locale(&settings.language)
+        .and_then(|()| translations::register("de", GERMAN));
+    if let Err(e) = used {
+        soulshale_plugin::warn!("the language of the config cannot be set: {e}");
+    }
+}
+
+/// A sentence in the language of the settings, for signs, menus and the console.
 pub fn local(settings: &Settings, key: &str, args: &[&str]) -> String {
     let full = format!("soulmarket.{key}");
     let pattern = translations::pattern(&full, &settings.language)
@@ -103,7 +115,7 @@ mod tests {
     #[test]
     fn every_language_has_every_text() {
         let english = keys(include_str!("../lang/en_us.json"));
-        assert_eq!(keys(include_str!("../lang/de_de.json")), english);
+        assert_eq!(keys(GERMAN), english);
     }
 
     /// Every key the code names exists, also the ones it puts together.

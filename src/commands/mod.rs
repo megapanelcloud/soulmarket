@@ -161,6 +161,7 @@ fn toggle(state: &State, inv: &Invocation<'_>) -> Result<i32> {
 fn reload(state: &State, inv: &Invocation<'_>) -> Result<i32> {
     match crate::read_settings() {
         Ok(settings) => {
+            texts::use_language(&settings);
             state.replace_settings(settings);
             reply(&state.settings(), inv, Tone::Good, "reload.done", &[])?;
             Ok(1)
