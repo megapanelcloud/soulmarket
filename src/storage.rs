@@ -15,6 +15,8 @@ use crate::logic::stats::Account;
 
 const ACCOUNTS: &str = "accounts.json";
 const JOURNAL: &str = "trades.log";
+/// From this size on the journal is written anew with the open trades only.
+const COMPACT_AT: usize = 64 * 1024;
 
 /// Players by their UUID in hex.
 pub type Accounts = BTreeMap<String, Account>;
@@ -27,8 +29,52 @@ pub struct Store {
     queued: AtomicBool,
     /// Held while the accounts file is written.
     writing: Mutex<()>,
-    journal: Mutex<File>,
+    journal: Mutex<Journal>,
     last_number: AtomicI64,
+}
+
+/// The journal file and what it holds.
+#[derive(Debug)]
+struct Journal {
+    path: PathBuf,
+    file: File,
+    size: usize,
+    compact_at: usize,
+    open: Vec<Open>,
+}
+
+impl Journal {
+    /// Writes the file anew with the open trades and appends to that from now on.
+    fn start(path: PathBuf, open: Vec<Open>) -> io::Result<Journal> {
+        let kept = journal::rewrite(&open)?;
+        let temporary = path.with_extension("tmp");
+        fs::write(&temporary, &kept)?;
+        let file = OpenOptions::new().append(true).open(&temporary)?;
+        fs::rename(&temporary, &path)?;
+        Ok(Journal {
+            path,
+            file,
+            size: kept.len(),
+            // Many open trades must not make every line rewrite them.
+            compact_at: COMPACT_AT.max(kept.len().saturating_mul(2)),
+            open,
+        })
+    }
+
+    fn append(&mut self, line: &Line) -> io::Result<()> {
+        let text = journal::line(line)?;
+        self.file.write_all(text.as_bytes())?;
+        journal::apply(&mut self.open, line.clone());
+        self.size = self.size.saturating_add(text.len());
+        if self.size > self.compact_at {
+            match Journal::start(self.path.clone(), self.open.clone()) {
+                Ok(anew) => *self = anew,
+                // The line is written; the old file stays in use.
+                Err(e) => soulshale_plugin::warn!("{JOURNAL} could not be shortened: {e}"),
+            }
+        }
+        Ok(())
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -44,32 +90,46 @@ fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     fs::rename(temporary, path)
 }
 
-fn read_optional(path: &Path) -> io::Result<Option<String>> {
-    match fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text)),
+fn read_optional(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e),
     }
+}
+
+/// The accounts of the file. They only count shops and earnings, while the shops are on their
+/// signs: a damaged file is put aside, so the plugin starts and keeps protecting them.
+fn read_accounts(path: &Path) -> io::Result<Accounts> {
+    let read = read_optional(path).and_then(|bytes| match bytes {
+        None => Ok(Accounts::default()),
+        Some(bytes) => serde_json::from_slice(&bytes).map_err(io::Error::other),
+    });
+    read.or_else(|why| {
+        let seconds = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let aside = path.with_extension(format!("json.broken-{seconds}"));
+        fs::rename(path, &aside)?;
+        soulshale_plugin::error!(
+            "{ACCOUNTS} cannot be read ({why}). It is now {}; shop counts, earnings and fee \
+             refunds of existing shops start from nothing. Repair it and put it back while the \
+             server is stopped.",
+            aside.display()
+        );
+        Ok(Accounts::default())
+    })
 }
 
 impl Store {
     /// Opens the folder and returns the trades the last run left open.
     pub fn open(folder: &Path) -> io::Result<(Store, Vec<Open>)> {
         fs::create_dir_all(folder)?;
-        let path = folder.join(ACCOUNTS);
-        let accounts = match read_optional(&path)? {
-            None => Accounts::default(),
-            // Better not to start than to write an empty file over a damaged one.
-            Some(text) => serde_json::from_str(&text).map_err(io::Error::other)?,
-        };
+        let accounts = read_accounts(&folder.join(ACCOUNTS))?;
         let path = folder.join(JOURNAL);
-        let open = journal::open_trades(&read_optional(&path)?.unwrap_or_default());
-        let mut kept = String::new();
-        for trade in &open {
-            kept += &journal::line(&Line::Open(trade.clone()))?;
-        }
-        replace(&path, kept.as_bytes())?;
-        let journal = OpenOptions::new().append(true).open(&path)?;
+        let bytes = read_optional(&path)?.unwrap_or_default();
+        let open = journal::open_trades(&String::from_utf8_lossy(&bytes));
+        let journal = Journal::start(path, open.clone())?;
         let last = open.iter().map(|t| t.number).max().unwrap_or(0);
         let store = Store {
             folder: folder.to_owned(),
@@ -97,8 +157,7 @@ impl Store {
     /// Notes a line of the journal before anything else happens. It reaches the system at once,
     /// which a killed server keeps.
     pub fn note(&self, line: &Line) -> io::Result<()> {
-        let text = journal::line(line)?;
-        lock(&self.journal).write_all(text.as_bytes())
+        lock(&self.journal).append(line)
     }
 
     pub fn done(&self, number: i64) {
@@ -172,6 +231,49 @@ mod tests {
         assert_eq!(store.read(|a| a.get("a").map(|a| a.earned)), Some(5));
         store.done(7);
         assert!(Store::open(&folder).unwrap().1.is_empty());
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    fn folder(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("soulmarket-{name}-{}", std::process::id()))
+    }
+
+    #[test]
+    fn a_damaged_accounts_file_is_put_aside() {
+        let folder = folder("broken");
+        fs::create_dir_all(&folder).unwrap();
+        for damaged in [&b"{\"a\": tru"[..], &[0xff, 0x00]] {
+            fs::write(folder.join(ACCOUNTS), damaged).unwrap();
+            let (store, _) = Store::open(&folder).unwrap();
+            assert_eq!(store.read(BTreeMap::len), 0);
+            assert!(!folder.join(ACCOUNTS).exists());
+        }
+        let aside = fs::read_dir(&folder).unwrap().flatten();
+        let broken = aside.filter(|f| f.file_name().to_string_lossy().contains(".broken-"));
+        assert!(broken.count() >= 1);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn the_journal_stays_short_and_keeps_what_is_open() {
+        let folder = folder("journal");
+        let (store, _) = Store::open(&folder).unwrap();
+        let trade = |number| Open {
+            number,
+            client: "c".to_owned(),
+            moves: Vec::new(),
+            before: 0,
+            paid: false,
+            refund: false,
+        };
+        store.note(&Line::Open(trade(1))).unwrap();
+        for number in 2..3000 {
+            store.note(&Line::Open(trade(number))).unwrap();
+            store.done(number);
+        }
+        let size = fs::metadata(folder.join(JOURNAL)).unwrap().len();
+        assert!(size <= COMPACT_AT as u64 + 100, "{size}");
+        assert_eq!(Store::open(&folder).unwrap().1, vec![trade(1)]);
         fs::remove_dir_all(folder).unwrap();
     }
 }

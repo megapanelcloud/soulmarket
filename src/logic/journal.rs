@@ -57,7 +57,7 @@ impl Open {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Line {
     Open(Open),
     Paid(i64),
@@ -70,25 +70,35 @@ pub fn line(entry: &Line) -> Result<String, serde_json::Error> {
     Ok(text)
 }
 
+/// Takes one line into the list of open trades.
+pub fn apply(open: &mut Vec<Open>, entry: Line) {
+    match entry {
+        Line::Open(trade) => open.push(trade),
+        Line::Paid(number) => {
+            for trade in open.iter_mut().filter(|t| t.number == number) {
+                trade.paid = true;
+            }
+        }
+        Line::Done(number) => open.retain(|t| t.number != number),
+    }
+}
+
 /// The trades of a journal file that are still open, oldest first. A line cut in half by a
 /// crash is left out: what it would have told had not happened yet.
 pub fn open_trades(text: &str) -> Vec<Open> {
-    let mut open: Vec<Open> = Vec::new();
+    let mut open = Vec::new();
     for entry in text
         .lines()
         .filter_map(|l| serde_json::from_str::<Line>(l).ok())
     {
-        match entry {
-            Line::Open(trade) => open.push(trade),
-            Line::Paid(number) => {
-                for trade in open.iter_mut().filter(|t| t.number == number) {
-                    trade.paid = true;
-                }
-            }
-            Line::Done(number) => open.retain(|t| t.number != number),
-        }
+        apply(&mut open, entry);
     }
     open
+}
+
+/// The lines that hold exactly these trades.
+pub fn rewrite(open: &[Open]) -> Result<String, serde_json::Error> {
+    open.iter().map(|t| line(&Line::Open(t.clone()))).collect()
 }
 
 /// Whether the items of a trade are saved: the client carries its number or a later one.
