@@ -25,15 +25,15 @@ contributors, and keeps its way of writing signs.
 - **Exactly the item** that was offered: enchanted, renamed and filled items never pass for plain ones.
 - **Protected**: sign and chest against breaking, explosions, pistons, fire, mobs, hoppers and hopper
   minecarts; nobody else opens the chest, joins a second chest to it or locks it. Every trade asks again
-  whether the owner may still use the chest.
+  whether the owner may still use the chest. Whoever owns a lock on the chest keeps access to it.
 - **A view of each shop** with price, stock and buttons, for customers who open the chest or type
   `/shopinfo`.
 - **Owners hear** what sold, also when they were away, and when a shop runs empty or full.
 - **Admin shops** with endless stock, **taxes**, creation fees, shop limits, permissions and
   placeholders.
 - **A record** of every purchase, sale and removed shop in the server log.
-- **No trade is half done**: a journal gives money back when the server is killed before the items are
-  saved.
+- **No trade is half done**: a trade stays in a journal until the disk holds it. After a killed server,
+  money and items have both moved or are both back.
 
 ## Install
 
@@ -132,7 +132,7 @@ uses the server's placeholder service:
 | `%soulmarket_earned%` | money earned through shops | `287.51` |
 | `%soulmarket_spent%` | money spent through own shops | `75.00` |
 | `%soulmarket_notifications%` | shop messages | `on`, `off` |
-| `%soulmarket_version%` | the plugin's version | `0.1.1` |
+| `%soulmarket_version%` | the plugin's version | `0.1.2` |
 
 ## Settings
 
@@ -144,13 +144,19 @@ Containers, limits, taxes, fees, what sneaking does, colors, sounds and more: se
 - Who may make a shop on a chest is decided by the protection plugins, such as LockBlock. A chest that
   nothing protects may get a shop from anyone, who then also owns its contents as far as SoulMarket is
   concerned.
-- LockBlock can only say whether a player may open a chest while that player is online. While the owner
-  is away, a shop on a locked chest trades only if the owner locked it, or if nobody saw who did and it
-  was locked before. So a shop on a chest somebody else locked trades only while its owner is online.
-- Trades are safe when the server is killed. SoulMarket notes each one before money moves and gives the
-  money back at the next start if the items were not saved. What an admin shop **pays** a player is left
-  to the economy plugin: SoulBasics saves it together with the player. An economy plugin that writes such
-  payments at once can, if the server is killed within a quarter of a second after the sale, leave the
+- **Locked chests** (LockBlock): only the owner of the lock, the first name on the sign, can make a shop on
+  a locked chest, not a member on a further line. That owner can always open the chest, and break it or the
+  shop sign (sneak, or creative mode), even when the shop on it is somebody else's; the shop then ends
+  without a fee refund. Break such a shop before you remove your lock: without the lock the chest counts as
+  free, and it cannot be locked again while somebody else's shop is on it.
+- While a shop's owner is away, LockBlock answers by the UUID on the lock's sign, which it saves when the
+  player uses the chest while online. **This needs LockBlock 1.2.0.** With an older LockBlock no shop can be
+  made on a locked chest, and shops on chests locked earlier trade only while their owner is online.
+- Trades are safe when the server is killed. SoulMarket notes each one before money moves and keeps the
+  note until the saved player data is on disk. A trade that did not get there, also one a player saw happen
+  a moment before the kill, is taken back as a whole at the next start. What an admin shop **pays** a player
+  is left to the economy plugin: SoulBasics saves it together with the player. An economy plugin that writes
+  such payments at once can, if the server is killed within a quarter of a second after the sale, leave the
   player with the money and the items.
 - Two settings open a way to take from shops, so both are off: with `protection.hoppers-take = true`
   anybody can empty a shop with a hopper under its chest, and with `shops.allow-sell-above-buy = true`
@@ -177,7 +183,7 @@ Different or missing:
   protection plugin that refuses the click still stops the trade.
 - No permissions per item; `blocked-items` in the config keeps items out of all shops.
 - No hooks into LWC, WorldGuard, GriefPrevention and others. Protection plugins of Soulshale are asked
-  through the server, LockBlock through its `lockblock:check` event.
+  through the server, LockBlock through its `lockblock:check` and `lockblock:owner` events.
 - Money comes from Soulshale's economy service, not from Vault.
 
 ## License

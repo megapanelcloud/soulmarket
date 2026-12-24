@@ -39,7 +39,9 @@ It explains owners and threads, where to look up events and functions, and the r
 | `src/trade/` | One click at a shop: checks, money, journal, items, messages |
 | `src/storage.rs` | Saving and loading |
 | `src/access.rs` | What protection plugins are asked about a chest |
+| `src/notices.rs` | What owners are told, now or at their next join |
 | `src/record.rs` | The server log of trades and removed shops |
+| `src/seen.rs` | What hoppers found out about containers |
 | `src/placeholders.rs` | The placeholders |
 
 A new feature gets a file of its own. A new message goes into `lang/en_us.json` and `lang/de_de.json`; tests

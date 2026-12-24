@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.1.2
+
+Update from 0.1.1 by replacing the package; shops and `config.toml` stay. **Needs Soulshale
+0.1.0-beta.39.** For locked chests use LockBlock 1.2.0.
+
+### Changed
+
+- Only the owner of a lock makes a shop on a locked chest, not a member of it.
+- While a shop's owner is away, the lock decides by the UUID on its sign, no longer by what was seen
+  earlier. A refused owner is told at the next join.
+
+### Fixed
+
+- A player removed from a lock could keep selling from the chest while offline.
+- A member's shop could lock the owner of a chest out of it. The owner of the lock now always opens the
+  chest and can break it or the shop sign.
+- A server killed right after a trade could lose the items of it while the money stayed moved.
+- Many hoppers cost much less time.
+- A fee refund that cannot be paid is warned about once per start instead of at every join.
+- A journal line written after a failed write could be lost.
+
 ## 0.1.1
 
 Update from 0.1.0 by replacing the package; shops and `config.toml` stay. An existing `config.toml` does
