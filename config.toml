@@ -69,6 +69,10 @@ stock-warning-seconds = 600
 [feedback]
 sounds = true
 
+[logging]
+# A line in the server log for every purchase, sale and removed shop.
+trades = true
+
 [colors]
 accent = "#f5b942"
 text = "#c9c9c9"

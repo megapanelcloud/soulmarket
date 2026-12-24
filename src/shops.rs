@@ -13,6 +13,7 @@ use crate::logic::money::Cents;
 use crate::logic::shop::{Owner, Shop};
 use crate::logic::sign::{AUTOFILL, LINE_WIDTH, price_parts, price_text};
 use crate::logic::stats::place;
+use crate::record;
 use crate::state::{State, world_key};
 use crate::texts::{self, Tone};
 use crate::trade;
@@ -144,9 +145,10 @@ pub fn register(state: &State, world: WorldHandle, pos: BlockPos, shop: &Shop) {
 
 /// A shop whose sign is gone: off the list, its item gone, the fee paid back once to an owner
 /// who broke it.
-pub fn gone(state: &State, view: &View<'_>, pos: BlockPos, shop: &Shop, by_owner: bool) {
+pub fn gone(state: &State, view: &View<'_>, pos: BlockPos, shop: &Shop, by: Uuid, by_owner: bool) {
     display::remove(view, shop);
     let (Some(owner), Some(place)) = (shop.owner_id(), shop_place(view.world, pos)) else {
+        record::removed(state, view.world, pos, shop, by);
         return;
     };
     let listed = state.store.update(|accounts| {
@@ -154,6 +156,9 @@ pub fn gone(state: &State, view: &View<'_>, pos: BlockPos, shop: &Shop, by_owner
             .get_mut(owner)
             .is_some_and(|account| account.remove_shop(&place))
     });
+    if listed {
+        record::removed(state, view.world, pos, shop, by);
+    }
     let refund = state.settings().removal_refund().min(shop.fee);
     if let Some(account) = economy::uuid(owner).filter(|_| listed && by_owner && refund > 0) {
         pay_back(state, account, refund, shop.fee_account.clone());

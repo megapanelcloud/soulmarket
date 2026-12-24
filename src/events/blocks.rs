@@ -66,7 +66,7 @@ fn look_again(
         // The data went with the sign.
         if view.block(before.pos).sign.is_none() {
             let own = owns(before, player);
-            shops::gone(state, &view, before.pos, &before.shop, own);
+            shops::gone(state, &view, before.pos, &before.shop, player, own);
             if own {
                 tell(&settings, player, Tone::Plain, "shop.removed", []);
             } else {

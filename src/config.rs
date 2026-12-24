@@ -73,6 +73,13 @@ pub struct Feedback {
 }
 
 #[derive(Clone, Debug, Deserialize)]
+#[serde(default)]
+pub struct Logging {
+    /// A line in the server log per trade and removed shop.
+    pub trades: bool,
+}
+
+#[derive(Clone, Debug, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Colors {
     pub accent: String,
@@ -99,6 +106,7 @@ pub struct Settings {
     pub protection: Protection,
     pub notifications: Notifications,
     pub feedback: Feedback,
+    pub logging: Logging,
     pub colors: Colors,
 }
 
@@ -150,6 +158,12 @@ impl Default for Feedback {
     }
 }
 
+impl Default for Logging {
+    fn default() -> Self {
+        Self { trades: true }
+    }
+}
+
 impl Default for Colors {
     fn default() -> Self {
         let c = str::to_owned;
@@ -180,6 +194,7 @@ impl Default for Settings {
             protection: Protection::default(),
             notifications: Notifications::default(),
             feedback: Feedback::default(),
+            logging: Logging::default(),
             colors: Colors::default(),
         }
     }

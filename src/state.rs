@@ -1,6 +1,6 @@
 //! What the handlers share. No lock here is held while the server is called.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
@@ -28,6 +28,8 @@ pub struct State {
     clicks: Mutex<HashMap<u128, Instant>>,
     /// The open shop menus.
     pub menus: Mutex<HashMap<u128, Session>>,
+    /// Containers whose shop signs are about to be written again.
+    pub refreshing: Mutex<HashSet<(String, i32, i32, i32)>>,
     /// Trades owners are about to hear of.
     pub batches: Mutex<HashMap<u128, Vec<Batch>>>,
     /// When an owner last heard that a shop is empty or full.
@@ -53,6 +55,7 @@ impl State {
             locales: Mutex::default(),
             clicks: Mutex::default(),
             menus: Mutex::default(),
+            refreshing: Mutex::default(),
             batches: Mutex::default(),
             warned: Mutex::default(),
             open: Mutex::new(open),

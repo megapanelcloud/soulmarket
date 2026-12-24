@@ -12,6 +12,7 @@ use crate::logic::shop::Owner;
 use crate::logic::trade::Side;
 use crate::menus;
 use crate::notices;
+use crate::record;
 use crate::shops::{self, owner_name};
 use crate::state::State;
 use crate::texts::{self, Tone, sentence, tell, value};
@@ -109,6 +110,15 @@ pub(super) fn done(
         "minecraft:entity.experience_orb.pickup",
         pitch,
     );
+    let deal = record::Deal {
+        client: trade.client,
+        side: trade.side,
+        amount: trade.amount,
+        item: &trade.item.key,
+        total: trade.total,
+        tax: payment.tax,
+    };
+    record::trade(state, view.world, trade.found.pos, shop, &deal);
     tell_owner(state, trade, payment);
     refresh(state, view, trade);
     if let Err(e) = menus::info::refresh(state, view.ctx, trade.found, trade.client) {

@@ -5,10 +5,11 @@ use std::sync::Arc;
 use soulshale_plugin::event::{
     BlockChangeEvent, ChangeBlockEvent, ExplodeEvent, ItemMoveEvent, PistonEvent,
 };
-use soulshale_plugin::{BlockPos, Ctx, Event as _, Player, Result, WorldHandle};
+use soulshale_plugin::{BlockPos, Ctx, Event as _, Player, Result, Vec3, WorldHandle};
 
+use super::restock;
 use crate::state::State;
-use crate::world::{add, holds};
+use crate::world::{View, add, holds};
 
 fn protected(state: &State, ctx: &Ctx<'_>, world: WorldHandle, pos: BlockPos) -> bool {
     !state.view(ctx, world).shops_touching(pos).is_empty()
@@ -64,22 +65,16 @@ pub fn on_change_block(
     Ok(())
 }
 
-/// Hoppers and hopper minecarts may fill a shop's container, not empty it.
-pub fn on_move_item(state: &Arc<State>, ctx: &Ctx<'_>, e: &mut ItemMoveEvent<'_>) -> Result<()> {
-    let settings = state.settings();
-    if settings.protection.hoppers_take {
-        return Ok(());
-    }
-    let from = e.from();
+/// The shop container at a position of an item move.
+fn shop_container(state: &State, view: &View<'_>, at: Vec3) -> Option<BlockPos> {
     #[expect(clippy::cast_possible_truncation, reason = "a block of the world")]
     let pos = BlockPos {
-        x: from.x.floor() as i32,
-        y: from.y.floor() as i32,
-        z: from.z.floor() as i32,
+        x: at.x.floor() as i32,
+        y: at.y.floor() as i32,
+        z: at.z.floor() as i32,
     };
-    let view = state.view(ctx, e.world());
-    if !settings.is_container(&view.block(pos).key) {
-        return Ok(());
+    if !state.settings().is_container(&view.block(pos).key) {
+        return None;
     }
     let halves = view.halves(pos);
     let shop = view.shops_touching(pos).into_iter().any(|f| {
@@ -87,8 +82,22 @@ pub fn on_move_item(state: &Arc<State>, ctx: &Ctx<'_>, e: &mut ItemMoveEvent<'_>
             .container
             .is_some_and(|o| holds(&halves, add(f.pos, o)))
     });
-    if shop {
-        e.cancel();
+    shop.then_some(pos)
+}
+
+/// Hoppers and hopper minecarts may fill a shop's container, not empty it. The signs of a shop
+/// they do change are written again.
+pub fn on_move_item(state: &Arc<State>, ctx: &Ctx<'_>, e: &mut ItemMoveEvent<'_>) -> Result<()> {
+    let view = state.view(ctx, e.world());
+    if let Some(from) = shop_container(state, &view, e.from()) {
+        if !state.settings().protection.hoppers_take {
+            e.cancel();
+            return Ok(());
+        }
+        restock::later(state, e.world(), from)?;
+    }
+    if let Some(to) = shop_container(state, &view, e.to()) {
+        restock::later(state, e.world(), to)?;
     }
     Ok(())
 }

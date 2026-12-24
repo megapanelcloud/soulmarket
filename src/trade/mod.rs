@@ -25,7 +25,7 @@ use crate::texts::{Tone, tell};
 use crate::world::{Found, View, add};
 
 pub use commit::{MARK, give_back, owe, recover};
-pub use moves::tax_account;
+pub use moves::{tax_account, unknown_tax_account, warn_unknown_tax_account};
 
 /// How far a player may be from the sign, also for the menu.
 const REACH: f64 = 8.0;

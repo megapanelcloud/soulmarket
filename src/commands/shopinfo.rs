@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use soulshale_plugin::abi::worlds::{ray_hit, raytrace_flag};
-use soulshale_plugin::{BlockPos, Ctx, Invocation, Player, Result, Uuid, Vec3, WorldHandle};
+use soulshale_plugin::services::{self, Action};
+use soulshale_plugin::{BlockPos, Ctx, Invocation, Player, Result, Uuid, Vec3, World, WorldHandle};
 
 use crate::menus;
 use crate::state::State;
@@ -32,6 +33,11 @@ pub fn run(state: &Arc<State>, ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i3
         })
     });
     match found {
+        // A click on the sign asks protection plugins through its event; the command asks here.
+        Some(found) if !services::may(Some(player), Action::Interact, World(world), found.pos)? => {
+            tell(&settings, player, Tone::Bad, "info.protected", []);
+            Ok(0)
+        }
         Some(found) if found.shop.item.is_some() => {
             menus::info::open_later(state, world, found.pos, player)?;
             Ok(1)

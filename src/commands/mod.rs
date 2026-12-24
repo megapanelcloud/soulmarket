@@ -13,6 +13,7 @@ use crate::economy;
 use crate::permissions as node;
 use crate::state::State;
 use crate::texts::{self, Tone, line, sentence};
+use crate::trade;
 
 type Tree = Command<SoulMarket, Concurrent>;
 
@@ -163,7 +164,12 @@ fn reload(state: &State, inv: &Invocation<'_>) -> Result<i32> {
         Ok(settings) => {
             texts::use_language(&settings);
             state.replace_settings(settings);
-            reply(&state.settings(), inv, Tone::Good, "reload.done", &[])?;
+            let settings = state.settings();
+            reply(&settings, inv, Tone::Good, "reload.done", &[])?;
+            trade::warn_unknown_tax_account(&settings);
+            if let Some(name) = trade::unknown_tax_account(&settings) {
+                reply(&settings, inv, Tone::Bad, "reload.tax_account", &[name])?;
+            }
             Ok(1)
         }
         Err(why) => {

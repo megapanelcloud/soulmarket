@@ -75,6 +75,8 @@
   "soulmarket.toggle.off": "No more messages about your shops. /market toggle turns them on.",
   "soulmarket.reload.done": "The config was read again.",
   "soulmarket.reload.failed": "The config cannot be read, the old one stays: %s",
+  "soulmarket.reload.tax_account": "No player called %s has been on this server: taxes and fees are gone until there is one.",
+  "soulmarket.info.protected": "You may not look into shops here.",
   "soulmarket.info.no_shop": "Look at a shop sign or its chest.",
   "soulmarket.iteminfo.empty": "Hold an item in your main hand.",
   "soulmarket.iteminfo.sign_line": "Line 4 of a shop sign: %s",

@@ -73,6 +73,21 @@ pub fn tax_account(settings: &Settings) -> Option<String> {
     found.ok().map(|(player, _)| economy::id(player.uuid))
 }
 
+/// The configured tax account when no player of that name is known: the money is lost.
+pub fn unknown_tax_account(settings: &Settings) -> Option<&str> {
+    let name = settings.tax.account.trim();
+    (!name.is_empty() && tax_account(settings).is_none()).then_some(name)
+}
+
+pub fn warn_unknown_tax_account(settings: &Settings) {
+    if let Some(name) = unknown_tax_account(settings) {
+        soulshale_plugin::warn!(
+            "tax.account: no player called {name} has been on this server; taxes and fees are \
+             gone until there is one"
+        );
+    }
+}
+
 /// Why the money did not move, as the key of a message.
 fn refusal(side: Side, at: usize, why: Failure) -> &'static str {
     match (why, side) {

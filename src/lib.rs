@@ -24,6 +24,7 @@ pub mod menus;
 pub mod notices;
 pub mod permissions;
 pub mod placeholders;
+pub mod record;
 pub mod shops;
 pub mod state;
 pub mod storage;
@@ -73,6 +74,7 @@ impl ConcurrentPlugin for SoulMarket {
 
     fn enable(&self, _ctx: &Ctx<'_>) -> Result<()> {
         self.0.load_item_keys()?;
+        trade::warn_unknown_tax_account(&self.0.settings());
         trade::recover(&self.0);
         Ok(())
     }
