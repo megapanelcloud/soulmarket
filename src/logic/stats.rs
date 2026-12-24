@@ -56,6 +56,12 @@ impl Account {
         }
     }
 
+    /// Takes a shop off the list; `false` when it was not on it. Every block that takes part
+    /// in a break looks whether the sign is gone, and only the first may pay a fee back.
+    pub fn remove_shop(&mut self, place: &str) -> bool {
+        self.shops.remove(place)
+    }
+
     /// Keeps a trade for when the owner comes back.
     pub fn keep(&mut self, side: Side, item: Named<'_>, amount: u32, cents: Cents) {
         if !add(&mut self.away, side, item, amount, cents) {
@@ -171,6 +177,14 @@ mod tests {
         let old = r#"{"away":[{"sold":true,"item":"Stone","amount":1,"cents":1,"trades":1}]}"#;
         let old: Account = serde_json::from_str(old).unwrap();
         assert_eq!(old.away[0].key, None);
+    }
+
+    #[test]
+    fn a_shop_goes_only_once() {
+        let mut account = Account::default();
+        account.shops.insert("a 1 2 3".to_owned());
+        assert!(account.remove_shop("a 1 2 3"));
+        assert!(!account.remove_shop("a 1 2 3"));
     }
 
     #[test]

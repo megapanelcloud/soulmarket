@@ -142,20 +142,20 @@ pub fn register(state: &State, world: WorldHandle, pos: BlockPos, shop: &Shop) {
     }
 }
 
-/// A shop whose sign is gone: off the list, its item gone, the fee paid back to an owner who
-/// broke it.
+/// A shop whose sign is gone: off the list, its item gone, the fee paid back once to an owner
+/// who broke it.
 pub fn gone(state: &State, view: &View<'_>, pos: BlockPos, shop: &Shop, by_owner: bool) {
     display::remove(view, shop);
     let (Some(owner), Some(place)) = (shop.owner_id(), shop_place(view.world, pos)) else {
         return;
     };
-    state.store.update(|accounts| {
-        if let Some(account) = accounts.get_mut(owner) {
-            account.shops.remove(&place);
-        }
+    let listed = state.store.update(|accounts| {
+        accounts
+            .get_mut(owner)
+            .is_some_and(|account| account.remove_shop(&place))
     });
     let refund = state.settings().removal_refund().min(shop.fee);
-    if let Some(account) = economy::uuid(owner).filter(|_| by_owner && refund > 0) {
+    if let Some(account) = economy::uuid(owner).filter(|_| listed && by_owner && refund > 0) {
         pay_back(state, account, refund);
     }
 }
