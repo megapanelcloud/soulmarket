@@ -9,7 +9,7 @@ use crate::item::Item;
 use crate::logic::item_names::{Found, find, pretty};
 use crate::logic::sign::{AUTOFILL, LINE_WIDTH};
 use crate::state::State;
-use crate::texts::{self, Tone, line, sentence, tell, value};
+use crate::texts::{self, Tone, line, tell, value};
 
 pub fn run(state: &Arc<State>, ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
     let Some(player) = super::player(state, inv)? else {
@@ -33,17 +33,28 @@ pub fn run(state: &Arc<State>, ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i3
     Ok(1)
 }
 
+/// The item as it is called, its kind when it has its own name, and what is on it. The client
+/// shows kinds, enchantments and levels in its language.
 fn describe(settings: &Settings, player: Uuid, item: &Item) {
-    let title = sentence(settings, Tone::Accent, "iteminfo.title", [item.component()]);
-    let key = Component::text(format!("  {}", item.key)).color(texts::color(settings, Tone::Plain));
-    texts::send(player, line(settings, title).append(key).into());
+    let mut title = line(settings, item.component());
+    if item.custom_name.is_some() {
+        let kind = Component::text("  (")
+            .append(item.kind())
+            .append(Component::text(")"))
+            .color(texts::color(settings, Tone::Plain));
+        title = title.append(kind);
+    }
+    texts::send(player, title.into());
     for (enchantment, level) in &item.enchantments {
-        let name = enchantment
-            .split_once(':')
-            .map_or(enchantment.as_str(), |p| p.1);
-        let text = format!("  • {} {level}", pretty(name));
-        let component = Component::text(text).color(texts::color(settings, Tone::Value));
-        texts::send(player, component.into());
+        let id = enchantment.replace(':', ".");
+        let text = Component::text("  • ")
+            .append(Component::translatable(format!("enchantment.{id}")))
+            .append(Component::text(" "))
+            .append(Component::translatable(format!(
+                "enchantment.level.{level}"
+            )))
+            .color(texts::color(settings, Tone::Value));
+        texts::send(player, text.into());
     }
 }
 

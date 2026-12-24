@@ -5,6 +5,7 @@ mod clicks;
 mod create;
 mod machines;
 mod players;
+mod restock;
 mod sign;
 
 pub use clicks::owns;
@@ -88,7 +89,7 @@ fn register_menus(load: &mut Load<SoulMarket, Concurrent>) -> Result<()> {
         .nested()
         .handle(|p, _, e| {
             menus::info::on_close(&p.0, e);
-            Ok(())
+            restock::on_close(&p.0, e)
         })?;
     Ok(())
 }

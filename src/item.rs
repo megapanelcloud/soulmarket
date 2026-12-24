@@ -78,10 +78,17 @@ impl Item {
 
     /// The name in a chat message, translated where the item has no name of its own.
     pub fn component(&self) -> Component {
-        match (&self.custom_name, &self.translation) {
-            (Some(name), _) => Component::text(name).italic(),
-            (None, Some(key)) => Component::translatable(key),
-            (None, None) => Component::text(pretty(&self.key)),
+        match &self.custom_name {
+            Some(name) => Component::text(name).italic(),
+            None => self.kind(),
+        }
+    }
+
+    /// The item type, in the reader's language.
+    pub fn kind(&self) -> Component {
+        match &self.translation {
+            Some(key) => Component::translatable(key),
+            None => Component::text(pretty(&self.key)),
         }
     }
 }

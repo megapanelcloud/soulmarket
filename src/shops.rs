@@ -107,11 +107,14 @@ pub fn write_sign(
     sign.set_sign_waxed(true)
 }
 
-/// Whether a shop that sells has nothing left.
+/// Whether a shop that sells has nothing left; an admin shop never runs out.
 fn is_empty(view: &View<'_>, pos: BlockPos, shop: &Shop, item: &Item) -> bool {
     let (Some(offset), Some(_)) = (shop.container, shop.buy) else {
         return false;
     };
+    if shop.owner == Owner::Admin {
+        return false;
+    }
     let at = crate::world::add(pos, offset);
     crate::inventory::Contents::block(view.ctx, view.world, at).is_ok_and(|c| c.count(item) == 0)
 }

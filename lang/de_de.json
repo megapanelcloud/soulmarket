@@ -66,7 +66,6 @@
   "soulmarket.reload.failed": "Die Config lässt sich nicht lesen, die alte bleibt: %s",
   "soulmarket.info.no_shop": "Schau auf ein Shopschild oder seine Kiste.",
   "soulmarket.iteminfo.empty": "Halte ein Item in der Haupthand.",
-  "soulmarket.iteminfo.title": "%s",
   "soulmarket.iteminfo.sign_line": "Zeile 4 eines Shopschilds: %s",
   "soulmarket.iteminfo.question_mark": "? nimmt genau dieses Item, mit Name und Verzauberungen, aus der Kiste.",
   "soulmarket.help.title": "Shops aus Kiste und Schild",

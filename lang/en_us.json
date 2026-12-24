@@ -66,7 +66,6 @@
   "soulmarket.reload.failed": "The config cannot be read, the old one stays: %s",
   "soulmarket.info.no_shop": "Look at a shop sign or its chest.",
   "soulmarket.iteminfo.empty": "Hold an item in your main hand.",
-  "soulmarket.iteminfo.title": "%s",
   "soulmarket.iteminfo.sign_line": "Line 4 of a shop sign: %s",
   "soulmarket.iteminfo.question_mark": "? takes the exact item, with its name and enchantments, from the chest.",
   "soulmarket.help.title": "Shops made of a chest and a sign",
