@@ -12,6 +12,7 @@ use crate::logic::lock;
 use crate::logic::shop::Shop;
 use crate::shops;
 use crate::state::{State, find_dimension};
+use crate::texts::{Tone, tell, value};
 
 pub fn on_protect(
     state: &Arc<State>,
@@ -31,8 +32,12 @@ pub fn on_protect(
     let view = state.view(ctx, world);
     let pos = BlockPos { x, y, z };
     let found = view.shops_touching(pos);
-    if found.iter().any(|f| !manages(f, player)) {
+    if let Some(other) = found.iter().find(|f| !manages(f, player)) {
         e.cancel();
+        // LockBlock does not say why it gave up.
+        let settings = state.settings();
+        let owner = value(&settings, shops::owner_name(&settings, &other.shop));
+        tell(&settings, player, Tone::Bad, "protect.break", [owner]);
         return Ok(());
     }
     access::note_claim(state, &view, pos, player)?;
