@@ -56,6 +56,13 @@ pub struct Found {
     pub shop: Shop,
 }
 
+impl Found {
+    /// Where the shop's container belongs; `None` for a shop without one.
+    pub fn container(&self) -> Option<BlockPos> {
+        self.shop.container.map(|offset| add(self.pos, offset))
+    }
+}
+
 /// One world as a callback sees it.
 #[derive(Clone, Copy)]
 pub struct View<'a> {

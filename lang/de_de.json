@@ -29,6 +29,7 @@
   "soulmarket.create.sell_above_buy": "Kein Shop: Der Verkaufspreis darf nicht über dem Kaufpreis liegen.",
   "soulmarket.create.failed": "Der Shop konnte nicht angelegt werden. Versuch es noch einmal.",
   "soulmarket.protect.break": "Das gehört zum Shop von %s.",
+  "soulmarket.protect.spot": "Dort gehört die Kiste des Shops von %s hin.",
   "soulmarket.protect.merge": "Du kannst keine Kiste an einen fremden Shop anschließen.",
   "soulmarket.trade.bought": "Du hast %s × %s von %s für %s gekauft.",
   "soulmarket.trade.sold": "Du hast %s × %s an %s für %s verkauft.",

@@ -29,6 +29,7 @@
   "soulmarket.create.sell_above_buy": "No shop: the sell price may not be higher than the buy price.",
   "soulmarket.create.failed": "The shop could not be created. Try again.",
   "soulmarket.protect.break": "This belongs to the shop of %s.",
+  "soulmarket.protect.spot": "That spot is where the chest of the shop of %s belongs.",
   "soulmarket.protect.merge": "You cannot join a chest to someone else's shop.",
   "soulmarket.trade.bought": "You bought %s × %s from %s for %s.",
   "soulmarket.trade.sold": "You sold %s × %s to %s for %s.",

@@ -12,7 +12,7 @@ use crate::display;
 use crate::shops;
 use crate::state::State;
 use crate::texts::{Tone, tell, value};
-use crate::world::{Found, add};
+use crate::world::{Found, add, same};
 
 pub fn on_break(state: &Arc<State>, ctx: &Ctx<'_>, e: &mut PlayerBlockEvent<'_>) -> Result<()> {
     let view = state.view(ctx, e.world());
@@ -73,34 +73,45 @@ fn look_again(
     if settings.is_container(&view.block(add(found.pos, offset)).key) {
         return Ok(());
     }
-    // Its container is gone: the other half or a neighbour takes over.
+    // Its container is gone. The shop keeps its place: moving on to a neighbouring container
+    // would sell what may be somebody else's.
     display::remove(&view, &found.shop);
     found.shop.display = None;
-    found.shop.container =
-        view.find_container(found.pos, found.sign, |key| settings.is_container(key));
     shops::save(&view, found.pos, &found.shop)?;
     Ok(())
 }
 
-/// A chest put next to a shop chest would make one inventory with it.
+/// A chest put next to a shop chest would make one inventory with it, and one put where a
+/// shop's container was would be sold from.
 pub fn on_place(state: &Arc<State>, ctx: &Ctx<'_>, e: &mut PlayerBlockEvent<'_>) -> Result<()> {
     let view = state.view(ctx, e.world());
     let block = view.blocks.of(BlockState(e.state()));
+    let settings = state.settings();
+    let (pos, player) = (e.pos(), e.player());
+    if settings.is_container(&block.key)
+        && let Some(shop) = view
+            .shops_touching(pos)
+            .iter()
+            .find(|f| !manages(f, player) && f.container().is_some_and(|c| same(c, pos)))
+    {
+        e.cancel();
+        let owner = value(&settings, shops::owner_name(&settings, &shop.shop));
+        tell(&settings, player, Tone::Bad, "protect.spot", [owner]);
+        return Ok(());
+    }
     let Some(offset) = block.partner else {
         return Ok(());
     };
-    let other = add(e.pos(), offset);
+    let other = add(pos, offset);
     if view.block(other).key != block.key {
         return Ok(());
     }
-    let player = e.player();
     if view
         .shops_touching(other)
         .iter()
         .any(|f| !manages(f, player))
     {
         e.cancel();
-        let settings = state.settings();
         tell(&settings, player, Tone::Bad, "protect.merge", []);
     }
     Ok(())
