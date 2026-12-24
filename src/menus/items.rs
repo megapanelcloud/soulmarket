@@ -60,12 +60,18 @@ fn info(
     levels: Option<(u32, u32)>,
     owner: bool,
 ) -> Result<ItemStack> {
-    let name = line(
-        settings,
-        Tone::Accent,
-        "menu.shop_of",
-        &[owner_name(settings, shop)],
-    );
+    let name = match shop.owner {
+        // The admin shop's name says what it is.
+        Owner::Admin => Component::text(owner_name(settings, shop))
+            .color(color(settings, Tone::Accent))
+            .decoration(Decoration::Italic, false),
+        Owner::Player { .. } => line(
+            settings,
+            Tone::Accent,
+            "menu.shop_of",
+            &[owner_name(settings, shop)],
+        ),
+    };
     let mut lore = vec![line(
         settings,
         Tone::Plain,
