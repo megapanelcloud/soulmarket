@@ -25,7 +25,7 @@
   "soulmarket.create.protected": "No shop: this container is protected, you may not open it.",
   "soulmarket.create.taken": "No shop: somebody else already has a shop on this chest.",
   "soulmarket.create.unknown_player": "No shop: %s has never been on this server.",
-  "soulmarket.create.limit": "No shop: you already have %s shops, the most you may have. Remove one first.",
+  "soulmarket.create.limit": "No shop: you have as many shops as you may (%s). Remove one first.",
   "soulmarket.create.no_money": "No shop: creating it costs %s, which you do not have.",
   "soulmarket.create.price_step": "No shop: the smallest amount of money here is %s.",
   "soulmarket.create.sell_above_buy": "No shop: the sell price may not be higher than the buy price.",

@@ -25,7 +25,7 @@
   "soulmarket.create.protected": "Kein Shop: Dieser Behälter ist geschützt, du darfst ihn nicht öffnen.",
   "soulmarket.create.taken": "Kein Shop: Auf dieser Kiste hat schon jemand anderes einen Shop.",
   "soulmarket.create.unknown_player": "Kein Shop: %s war noch nie auf diesem Server.",
-  "soulmarket.create.limit": "Kein Shop: Du hast schon %s Shops, mehr geht nicht. Entferne zuerst einen.",
+  "soulmarket.create.limit": "Kein Shop: Du hast so viele Shops, wie du haben darfst (%s). Entferne zuerst einen.",
   "soulmarket.create.no_money": "Kein Shop: Das Anlegen kostet %s, so viel hast du nicht.",
   "soulmarket.create.price_step": "Kein Shop: Der kleinste Geldbetrag hier ist %s.",
   "soulmarket.create.sell_above_buy": "Kein Shop: Der Verkaufspreis darf nicht über dem Kaufpreis liegen.",
