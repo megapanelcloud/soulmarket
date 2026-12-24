@@ -21,7 +21,8 @@ It explains owners and threads, where to look up events and functions, and the r
 - Before every handover: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`.
 - No `unwrap`, `expect` or `panic` outside tests; return errors and log them readably.
 - Never block the server: files, databases and the network go to the background. The one exception is the
-  trade journal, one short line that has to be written before money moves.
+  trade journal, one short line that has to be written before money moves (and rewritten when it reaches
+  64 KiB).
 - No credentials in code, no dead code, no copied blocks.
 - Dependencies only when really needed, with a fitting licence and a fixed version; `Cargo.lock` is committed.
   After a change of dependencies or toolchain run `scripts/third-party-licenses.py`.
@@ -37,6 +38,8 @@ It explains owners and threads, where to look up events and functions, and the r
 | `src/events/`, `src/commands/`, `src/menus/` | The connection to the game, one job per file |
 | `src/trade/` | One click at a shop: checks, money, journal, items, messages |
 | `src/storage.rs` | Saving and loading |
+| `src/access.rs` | What protection plugins are asked about a chest |
+| `src/record.rs` | The server log of trades and removed shops |
 | `src/placeholders.rs` | The placeholders |
 
 A new feature gets a file of its own. A new message goes into `lang/en_us.json` and `lang/de_de.json`; tests

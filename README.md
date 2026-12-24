@@ -9,9 +9,7 @@ contributors, and keeps its way of writing signs.
 
 ![A shop sign on a chest; the chat shows a purchase and a sale](docs/images/shop.png)
 
-*Steve buys diamonds from Alice and sells them back. Screenshots are of a SoulMarket test server, taken
-in the free [Minecraft web client](https://github.com/zardoy/minecraft-web-client), not in Mojang's
-game.*
+*Steve buys diamonds from Alice and sells them back.*
 
 > [!TIP]
 > **Need a Minecraft server?** Host your Soulshale server at [MegaPanel](https://megapanel.cloud/): free Soulshale package, plugins, console and backups in one panel.
@@ -26,12 +24,14 @@ game.*
   do not reach.
 - **Exactly the item** that was offered: enchanted, renamed and filled items never pass for plain ones.
 - **Protected**: sign and chest against breaking, explosions, pistons, fire, mobs, hoppers and hopper
-  minecarts; nobody else opens the chest or joins a second chest to it.
+  minecarts; nobody else opens the chest, joins a second chest to it or locks it. Every trade asks again
+  whether the owner may still use the chest.
 - **A view of each shop** with price, stock and buttons, for customers who open the chest or type
   `/shopinfo`.
 - **Owners hear** what sold, also when they were away, and when a shop runs empty or full.
 - **Admin shops** with endless stock, **taxes**, creation fees, shop limits, permissions and
   placeholders.
+- **A record** of every purchase, sale and removed shop in the server log.
 - **No trade is half done**: a journal gives money back when the server is killed before the items are
   saved.
 
@@ -55,7 +55,8 @@ Put a sign on a chest, trapped chest, barrel or shulker box, or next to it, and 
 | 3 | prices: `B` what a customer pays, `S` what a customer gets | `B 10 : S 5`, `B 10`, `S 5`, `B free` |
 | 4 | the item's name, or `?` for the item in the chest | `iron ingot`, `?` |
 
-With `?` on an empty chest, click the finished sign with the item in your hand.
+With `?` on an empty chest, click the finished sign with the item in your hand. A shulker box cannot be
+the chest of a shop that trades shulker boxes.
 
 > [!NOTE]
 > With [LockBlock](https://github.com/megapanelcloud/lockblock) installed, **sneak** while placing the sign. A click
@@ -63,7 +64,7 @@ With `?` on an empty chest, click the finished sign with the item in your hand.
 
 ![An enchanted sword for sale: the item line carries a star](docs/images/sign-enchanted.png)
 
-*Enchanted items are marked with a star (web client, as above).*
+*Enchanted items are marked with a star.*
 
 ## For customers
 
@@ -78,7 +79,11 @@ With `?` on an empty chest, click the finished sign with the item in your hand.
 
 *The view of a shop that only sells.*
 
-To remove a shop, its owner breaks the sign.
+To remove a shop, its owner breaks the sign. Team members with `soulmarket.others` break other players'
+signs while sneaking or in creative mode; otherwise their left-click sells like anybody's.
+
+A shop keeps the place of its chest. When the chest is broken, its owner puts a new one in the same spot
+and the shop opens again.
 
 ## Commands
 
@@ -106,7 +111,7 @@ To remove a shop, its owner breaks the sign.
 | `soulmarket.adminshop` | operators | admin shops |
 | `soulmarket.others` | operators | shops in other players' names, looking into and breaking theirs |
 | `soulmarket.nofee` | operators | no creation fee |
-| `soulmarket.notax` | operators | no tax |
+| `soulmarket.notax` | operators | no tax on this player's own purchases and sales |
 | `soulmarket.reload` | operators | `/market reload` |
 | `soulmarket.limit.<name>` | nobody | the limit of the group `<name>` in the config |
 | `soulmarket.limit.unlimited` | operators | any number of shops |
@@ -127,7 +132,7 @@ uses the server's placeholder service:
 | `%soulmarket_earned%` | money earned through shops | `287.51` |
 | `%soulmarket_spent%` | money spent through own shops | `75.00` |
 | `%soulmarket_notifications%` | shop messages | `on`, `off` |
-| `%soulmarket_version%` | the plugin's version | `0.1.0` |
+| `%soulmarket_version%` | the plugin's version | `0.1.1` |
 
 ## Settings
 
@@ -139,6 +144,9 @@ Containers, limits, taxes, fees, what sneaking does, colors, sounds and more: se
 - Who may make a shop on a chest is decided by the protection plugins, such as LockBlock. A chest that
   nothing protects may get a shop from anyone, who then also owns its contents as far as SoulMarket is
   concerned.
+- LockBlock can only say whether a player may open a chest while that player is online. While the owner
+  is away, a shop on a locked chest trades only if the owner locked it, or if nobody saw who did and it
+  was locked before. So a shop on a chest somebody else locked trades only while its owner is online.
 - Trades are safe when the server is killed. SoulMarket notes each one before money moves and gives the
   money back at the next start if the items were not saved. What an admin shop **pays** a player is left
   to the economy plugin: SoulBasics saves it together with the player. An economy plugin that writes such
@@ -147,6 +155,8 @@ Containers, limits, taxes, fees, what sneaking does, colors, sounds and more: se
 - Two settings open a way to take from shops, so both are off: with `protection.hoppers-take = true`
   anybody can empty a shop with a hopper under its chest, and with `shops.allow-sell-above-buy = true`
   a shop that pays more than it asks can be drained of money.
+- A creation fee is paid at once, but the sign is saved with the world. A server killed before the next
+  save can bring the world back without the shop while the fee stays paid.
 - SoulMarket does not convert shops of the Bukkit plugin: their signs are not shops until they are made
   again.
 
@@ -162,6 +172,9 @@ Different or missing:
   name or `?`.
 - A sold-out shop says `(empty)` behind the amount; there is no stock counter.
 - No `[restricted]` signs, no `/csgive`, `/csaccess` or `/csmetrics`.
+- Empty shops stay; ChestShop can remove them by itself.
+- No option to let only players with access to a sign's protection trade (`CHECK_ACCESS_FOR_SHOP_USE`). A
+  protection plugin that refuses the click still stops the trade.
 - No permissions per item; `blocked-items` in the config keeps items out of all shops.
 - No hooks into LWC, WorldGuard, GriefPrevention and others. Protection plugins of Soulshale are asked
   through the server, LockBlock through its `lockblock:check` event.
