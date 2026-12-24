@@ -6,7 +6,7 @@ use soulshale_plugin::nbt::{Compound, Nbt};
 use soulshale_plugin::{Ctx, ErrorCode, OfflinePlayer, Owner, Result, Uuid, raw, scheduler};
 
 use crate::economy;
-use crate::logic::journal::{self, Move, Open};
+use crate::logic::journal::{self, Line, Move, Open};
 use crate::state::{State, lock};
 use crate::world::View;
 
@@ -91,7 +91,7 @@ pub fn recover(state: &State) {
     for trade in &open {
         match decide(trade) {
             Some(moves) if moves.is_empty() => state.store.done(trade.number),
-            Some(moves) => lock(&state.owed).push((trade.number, moves)),
+            Some(moves) => lock(&state.owed).push((trade.clone(), moves)),
             None => {}
         }
     }
@@ -105,26 +105,32 @@ pub fn give_back(state: &State) {
         return;
     }
     let owed = std::mem::take(&mut *lock(&state.owed));
-    for (number, moves) in owed {
+    for (trade, moves) in owed {
+        // Closed before the money goes back: a server killed in between must not pay it twice.
+        state.store.done(trade.number);
         let mut returned = 0;
         for movement in &moves {
             if let Err(why) = economy::apply(movement) {
                 soulshale_plugin::error!(
-                    "trade {number} was not saved and its money cannot be given back \
-                     ({why:?}): {movement:?}"
+                    "trade {} was not saved and its money cannot be given back ({why:?}): \
+                     {movement:?}",
+                    trade.number
                 );
                 break;
             }
             returned += 1;
             soulshale_plugin::info!(
-                "trade {number} was not saved before the server stopped, its money went back: \
-                 {movement:?}"
+                "trade {} was not saved before the server stopped, its money went back: \
+                 {movement:?}",
+                trade.number
             );
         }
         if returned == 0 {
-            lock(&state.owed).push((number, moves));
-        } else {
-            state.store.done(number);
+            // Nothing moved: open again, for the next try.
+            if let Err(e) = state.store.note(&Line::Open(trade.clone())) {
+                soulshale_plugin::error!("trade {} could not be kept open: {e}", trade.number);
+            }
+            lock(&state.owed).push((trade, moves));
         }
     }
 }

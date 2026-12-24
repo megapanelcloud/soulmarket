@@ -22,7 +22,7 @@ trap 'rm -rf "$out"' EXIT
 
 # Paths of this machine do not belong into a package. A target folder of its own keeps the
 # different flags from rebuilding everything in target/release.
-export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$PWD=soulmarket --remap-path-prefix=$HOME=home"
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$PWD=soulmarket --remap-path-prefix=$HOME=home --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo"
 cargo build --locked --release --target-dir target/package
 mkdir -p "$out/native/$target" "$out/docs" dist
 cp "target/package/release/$library" "$out/native/$target/"
@@ -30,7 +30,8 @@ cp plugin.toml README.md CHANGELOG.md "$out/"
 cp docs/*.md "$out/docs/"
 cp AGENTS.md "$out/"
 cp -r docs/images "$out/docs/"
-cp LICENSE THIRD_PARTY_LICENSES "$out/"
+cp LICENSE NOTICE THIRD_PARTY_LICENSES "$out/"
+cp -r lang LICENSES "$out/"
 cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$out/RUST_STANDARD_LIBRARY.html"
 
 file="soulmarket-$version.soul"

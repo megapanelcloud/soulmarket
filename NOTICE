@@ -1,0 +1,32 @@
+SoulMarket
+Copyright (c) 2026 the SoulMarket authors
+Licensed under the GNU General Public License, version 3 (see LICENSE).
+
+ChestShop
+---------
+SoulMarket is a port of ChestShop (https://github.com/ChestShop-authors/ChestShop-3) by Acrobot and
+contributors, licensed under the GNU Lesser General Public License, version 2.1:
+LICENSES/ChestShop-LGPL-2.1.txt.
+
+The behaviour, the four lines of a shop sign and the choice of features come from ChestShop 3.12.2
+(commit c54ed6b2f5661af7188d9a0964c03776cf5cbd13). The program itself is written anew in Rust.
+Section 3 of the LGPL 2.1 allows applying the terms of the GNU General Public License, version 2 or a
+later version, to a copy of the library; SoulMarket uses version 3. SoulMarket is not an official
+version of ChestShop; please report its problems to SoulMarket, not to ChestShop.
+
+Soulshale
+---------
+The compiled plugin contains the plugin SDK of Soulshale (the crates soulshale-plugin, soulshale-abi
+and soulshale-keys, https://github.com/hthoene/soulshale), unmodified:
+
+  Soulshale
+  Copyright 2026 Hannes Thöne
+  Licensed under the Apache License, Version 2.0: LICENSES/Apache-2.0.txt
+
+SoulMarket works with economy plugins, LockBlock and soulshale-placeholders through the services and
+events of the server; it contains no code of them.
+
+Minecraft
+---------
+Minecraft is a trademark of Mojang AB. SoulMarket is not an official Minecraft product and is not
+approved by, associated with or endorsed by Mojang or Microsoft.

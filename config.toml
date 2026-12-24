@@ -53,6 +53,7 @@ account = ""
 
 [protection]
 # Hoppers may take items out of shop containers. Putting items in always works.
+# Careful: with true anybody can empty a shop with a hopper under its chest.
 hoppers-take = false
 
 [notifications]

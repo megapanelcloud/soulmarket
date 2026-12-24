@@ -32,8 +32,8 @@ pub struct State {
     pub warned: Mutex<HashMap<String, Instant>>,
     /// Trades the last run left open, until the server has read its players.
     pub open: Mutex<Vec<Open>>,
-    /// Money to give back, by the number of the trade.
-    pub owed: Mutex<Vec<(i64, Vec<Move>)>>,
+    /// Trades whose money is still to be given back, each with the moves that do it.
+    pub owed: Mutex<Vec<(Open, Vec<Move>)>>,
 }
 
 pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
