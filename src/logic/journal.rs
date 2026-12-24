@@ -32,7 +32,7 @@ impl Move {
     }
 }
 
-/// A trade whose items are not known to be saved.
+/// A trade whose items are not known to be saved, or money still due to a player.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Open {
     pub number: i64,
@@ -45,6 +45,9 @@ pub struct Open {
     /// The money is known to have moved.
     #[serde(default)]
     pub paid: bool,
+    /// Not a trade: the moves are a fee to give back, which the economy did not take before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub refund: bool,
 }
 
 impl Open {
@@ -138,6 +141,7 @@ mod tests {
             ],
             before: 1000,
             paid: true,
+            refund: false,
         }
     }
 
@@ -154,6 +158,16 @@ mod tests {
         assert_eq!(open_trades(&text), vec![unpaid]);
         text += &line(&Line::Paid(3)).unwrap();
         assert_eq!(open_trades(&text), vec![trade(3)]);
+    }
+
+    #[test]
+    fn a_due_refund_stays_one_over_a_restart() {
+        let due = Open {
+            refund: true,
+            ..trade(4)
+        };
+        let text = line(&Line::Open(due.clone())).unwrap();
+        assert_eq!(open_trades(&text), vec![due]);
     }
 
     #[test]

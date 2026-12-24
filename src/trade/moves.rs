@@ -102,6 +102,7 @@ pub(super) fn carry_out(
         moves: payment.moves.clone(),
         before: 0,
         paid: false,
+        refund: false,
     };
     let payer = note.payer().and_then(economy::uuid);
     note.before = payer.map_or(0, economy::balance);

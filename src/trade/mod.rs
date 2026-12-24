@@ -22,7 +22,7 @@ use crate::state::State;
 use crate::texts::{Tone, tell};
 use crate::world::{Found, View, add};
 
-pub use commit::{MARK, give_back, recover};
+pub use commit::{MARK, give_back, owe, recover};
 pub use moves::tax_account;
 
 /// How far a player may be from the sign, also for the menu.

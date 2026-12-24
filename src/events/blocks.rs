@@ -62,8 +62,20 @@ fn look_again(
     let Some(mut found) = view.shop_at(before.pos) else {
         // The data went with the sign.
         if view.block(before.pos).sign.is_none() {
-            shops::gone(state, &view, before.pos, &before.shop, owns(before, player));
-            tell(&settings, player, Tone::Plain, "shop.removed", []);
+            let own = owns(before, player);
+            shops::gone(state, &view, before.pos, &before.shop, own);
+            if own {
+                tell(&settings, player, Tone::Plain, "shop.removed", []);
+            } else {
+                let owner = value(&settings, shops::owner_name(&settings, &before.shop));
+                tell(
+                    &settings,
+                    player,
+                    Tone::Plain,
+                    "shop.removed_other",
+                    [owner],
+                );
+            }
         }
         return Ok(());
     };

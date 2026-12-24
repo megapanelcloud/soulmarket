@@ -3,6 +3,8 @@
   "soulmarket.button.left": "left-click",
   "soulmarket.sign.empty": "%s (empty)",
   "soulmarket.shop.removed": "Your shop was removed.",
+  "soulmarket.shop.removed_other": "You removed the shop of %s.",
+  "soulmarket.shop.refund_later": "Your account cannot take the %s of the creation fee right now. You get it later.",
   "soulmarket.shop.refunded": "You got %s of the creation fee back.",
   "soulmarket.error.permission": "You may not do that here.",
   "soulmarket.error.no_economy": "No economy plugin is running, so nothing can be paid. Ask the server owner to install one, for example SoulBasics.",

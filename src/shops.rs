@@ -1,17 +1,21 @@
 //! A shop's sign: its data, its text and its place in the owner's list.
 
-use soulshale_plugin::{BlockPos, Component, DataHolder, Result, SignSide, Text, WorldHandle};
+use soulshale_plugin::{
+    BlockPos, Component, DataHolder, Result, SignSide, Text, Uuid, WorldHandle,
+};
 
 use crate::config::Settings;
 use crate::display;
 use crate::economy;
 use crate::item::Item;
-use crate::logic::money;
+use crate::logic::journal::Move;
+use crate::logic::money::Cents;
 use crate::logic::shop::{Owner, Shop};
 use crate::logic::sign::{AUTOFILL, LINE_WIDTH, price_parts, price_text};
 use crate::logic::stats::place;
 use crate::state::{State, world_key};
-use crate::texts;
+use crate::texts::{self, Tone};
+use crate::trade;
 use crate::world::{SHOP_DATA, View};
 
 /// The owner as the sign and messages name them.
@@ -149,23 +153,25 @@ pub fn gone(state: &State, view: &View<'_>, pos: BlockPos, shop: &Shop, by_owner
         }
     });
     let refund = state.settings().removal_refund().min(shop.fee);
-    let Some(account) = economy::uuid(owner).filter(|_| by_owner && refund > 0) else {
-        return;
-    };
-    let movement = crate::logic::journal::Move {
-        from: None,
-        to: Some(owner.to_owned()),
-        cents: money::from_f64(money::to_f64(refund)),
-    };
-    if economy::apply(&movement).is_ok() {
-        let settings = state.settings();
-        let amount = texts::value(&settings, economy::format(refund));
-        texts::tell(
-            &settings,
-            account,
-            texts::Tone::Good,
-            "shop.refunded",
-            [amount],
-        );
+    if let Some(account) = economy::uuid(owner).filter(|_| by_owner && refund > 0) {
+        pay_back(state, account, refund);
     }
+}
+
+/// Gives a fee back to its player, or keeps it for them while the economy cannot.
+pub fn pay_back(state: &State, player: Uuid, cents: Cents) {
+    let movement = Move {
+        from: None,
+        to: Some(economy::id(player)),
+        cents,
+    };
+    let (tone, key) = if economy::apply(&movement).is_ok() {
+        (Tone::Good, "shop.refunded")
+    } else {
+        trade::owe(state, economy::id(player), cents);
+        (Tone::Bad, "shop.refund_later")
+    };
+    let settings = state.settings();
+    let amount = texts::value(&settings, economy::format(cents));
+    texts::tell(&settings, player, tone, key, [amount]);
 }

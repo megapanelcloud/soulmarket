@@ -146,8 +146,14 @@ fn open(
         }
     }
     show_item(state, view, pos, &mut shop, item.as_ref());
-    shops::save(view, pos, &shop)?;
-    shops::write_sign(state, view, pos, &shop, item.as_ref())?;
+    let written = shops::save(view, pos, &shop)
+        .and_then(|()| shops::write_sign(state, view, pos, &shop, item.as_ref()));
+    if let Err(e) = written {
+        if shop.fee > 0 {
+            shops::pay_back(state, player, shop.fee);
+        }
+        return Err(e);
+    }
     shops::register(state, view.world, pos, &shop);
     announce(state, player, &shop, item.as_ref());
     Ok(())

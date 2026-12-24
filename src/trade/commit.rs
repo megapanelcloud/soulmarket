@@ -7,7 +7,9 @@ use soulshale_plugin::{Ctx, ErrorCode, OfflinePlayer, Owner, Result, Uuid, raw, 
 
 use crate::economy;
 use crate::logic::journal::{self, Line, Move, Open};
+use crate::logic::money::Cents;
 use crate::state::{State, lock};
+use crate::texts::{self, Tone};
 use crate::world::View;
 
 /// The number of a player's last trade, saved with the inventory.
@@ -65,6 +67,9 @@ fn saved_mark(player: Uuid) -> Result<Option<i64>> {
 
 /// The money to give back for a trade of the last run; `None`: it cannot be told yet.
 fn decide(trade: &Open) -> Option<Vec<Move>> {
+    if trade.refund {
+        return Some(trade.moves.clone());
+    }
     let client = economy::uuid(&trade.client)?;
     // An online player at this point means the plugin was reloaded: the server has the items.
     if matches!(OfflinePlayer::of(client).online(), Ok(Some(_))) {
@@ -98,8 +103,30 @@ pub fn recover(state: &State) {
     give_back(state);
 }
 
-/// Returns the money of trades that did not happen. What the economy cannot do now is tried
-/// again when a player joins.
+/// Keeps a fee the economy did not take back now, to be tried again when a player joins.
+pub fn owe(state: &State, player: String, cents: Cents) {
+    let movement = Move {
+        from: None,
+        to: Some(player.clone()),
+        cents,
+    };
+    let due = Open {
+        number: state.store.next_number(),
+        client: player,
+        moves: vec![movement.clone()],
+        before: 0,
+        paid: true,
+        refund: true,
+    };
+    soulshale_plugin::warn!("a fee cannot be given back yet, it is kept: {movement:?}");
+    if let Err(e) = state.store.note(&Line::Open(due.clone())) {
+        soulshale_plugin::error!("the fee could not be noted in the journal: {e}");
+    }
+    lock(&state.owed).push((due, vec![movement]));
+}
+
+/// Returns the money of trades that did not happen, and fees still due. What the economy cannot
+/// do now is tried again when a player joins.
 pub fn give_back(state: &State) {
     if !economy::available() {
         return;
@@ -111,26 +138,39 @@ pub fn give_back(state: &State) {
         let mut returned = 0;
         for movement in &moves {
             if let Err(why) = economy::apply(movement) {
-                soulshale_plugin::error!(
-                    "trade {} was not saved and its money cannot be given back ({why:?}): \
-                     {movement:?}",
+                let kept = if returned == 0 { "kept" } else { "lost" };
+                soulshale_plugin::warn!(
+                    "money of note {} cannot be given back and is {kept} ({why:?}): {movement:?}",
                     trade.number
                 );
                 break;
             }
             returned += 1;
-            soulshale_plugin::info!(
-                "trade {} was not saved before the server stopped, its money went back: \
-                 {movement:?}",
-                trade.number
-            );
+            report(state, &trade, movement);
         }
         if returned == 0 {
             // Nothing moved: open again, for the next try.
             if let Err(e) = state.store.note(&Line::Open(trade.clone())) {
-                soulshale_plugin::error!("trade {} could not be kept open: {e}", trade.number);
+                soulshale_plugin::error!("note {} could not be kept open: {e}", trade.number);
             }
             lock(&state.owed).push((trade, moves));
         }
+    }
+}
+
+/// Says that money went back: to the log, and for a fee to its player.
+fn report(state: &State, trade: &Open, movement: &Move) {
+    if !trade.refund {
+        soulshale_plugin::info!(
+            "trade {} was not saved before the server stopped, its money went back: {movement:?}",
+            trade.number
+        );
+        return;
+    }
+    soulshale_plugin::info!("a fee that was due has been given back: {movement:?}");
+    if let Some(player) = economy::uuid(&trade.client) {
+        let settings = state.settings();
+        let amount = texts::value(&settings, economy::format(movement.cents));
+        texts::tell(&settings, player, Tone::Good, "shop.refunded", [amount]);
     }
 }
