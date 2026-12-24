@@ -101,10 +101,12 @@ pub fn write_sign(
 ) -> Result<()> {
     let empty = item.is_some_and(|item| is_empty(view, pos, shop, item));
     let sign = view.ctx.world(view.world).block_entity_at(pos);
+    let settings = state.settings();
     sign.set_sign_side(
         true,
         &SignSide {
-            lines: lines(&state.settings(), shop, item, empty),
+            lines: lines(&settings, shop, item, empty),
+            glowing: settings.colors.sign_glow,
             ..SignSide::default()
         },
     )?;

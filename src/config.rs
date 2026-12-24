@@ -85,6 +85,7 @@ pub struct Colors {
     pub sign_buy: String,
     pub sign_sell: String,
     pub sign_item: String,
+    pub sign_glow: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -160,9 +161,10 @@ impl Default for Colors {
             bad: c("#ff6b6b"),
             sign_owner: c("black"),
             sign_amount: c("black"),
-            sign_buy: c("dark_green"),
-            sign_sell: c("dark_red"),
-            sign_item: c("dark_blue"),
+            sign_buy: c("#0b4f17"),
+            sign_sell: c("#7d0000"),
+            sign_item: c("#15156b"),
+            sign_glow: true,
         }
     }
 }

@@ -75,9 +75,11 @@ text = "#c9c9c9"
 value = "#ffffff"
 good = "#7ed957"
 bad = "#ff6b6b"
-# Dye colors on shop signs.
+# Lines of a shop sign, as color names or #rrggbb.
 sign-owner = "black"
 sign-amount = "black"
-sign-buy = "dark_green"
-sign-sell = "dark_red"
-sign-item = "dark_blue"
+sign-buy = "#0b4f17"
+sign-sell = "#7d0000"
+sign-item = "#15156b"
+# A light edge around the letters, as from a glow ink sac: dark colors stay readable on dark wood.
+sign-glow = true
