@@ -2,10 +2,10 @@
 //! `LockBlock`'s event `lockblock:check`.
 
 use soulshale_plugin::services::{self, Action};
-use soulshale_plugin::{BlockPos, DataHolder, Player, Result, Uuid, World};
+use soulshale_plugin::{BlockPos, Result, Uuid, World};
 
 use crate::economy;
-use crate::logic::lock::{self, Answers};
+use crate::logic::lock;
 use crate::logic::shop::Shop;
 use crate::state::{State, dimension};
 use crate::world::{Found, View, same};
@@ -38,28 +38,24 @@ pub fn locked(state: &State, view: &View<'_>, container: BlockPos) -> Result<boo
     Ok(false)
 }
 
-/// Who locked a container, kept on it.
-const CLAIMER: &str = "soulmarket:claimer";
-
-/// Keeps who is about to lock a block, when it is a container.
-pub fn note_claim(state: &State, view: &View<'_>, pos: BlockPos, player: Uuid) -> Result<()> {
-    if state.settings().is_container(&view.block(pos).key) {
-        let container = view.ctx.world(view.world).block_entity_at(pos);
-        container.put_data(CLAIMER, economy::id(player))?;
-    }
-    Ok(())
-}
-
-/// Whether the owner is who locked the container, when somebody was seen doing so.
-fn claimed_by(view: &View<'_>, container: BlockPos, owner: &str) -> Result<Option<bool>> {
-    let mut answer = None;
+/// Whether the player (32 hex digits) owns the lock of a container. `LockBlock` cancels its
+/// question for the owner, so that no answer is a no.
+pub fn owns_lock(
+    state: &State,
+    view: &View<'_>,
+    player: &str,
+    container: BlockPos,
+) -> Result<bool> {
+    let Some(world) = dimension(view.world) else {
+        return Ok(false);
+    };
     for half in view.halves(container) {
-        let entity = view.ctx.world(view.world).block_entity_at(half);
-        if let Some(claimer) = entity.get_data::<String>(CLAIMER)? {
-            answer = Some(answer.unwrap_or(true) && claimer == owner);
+        let question = lock::question(player, half.x, half.y, half.z, &world);
+        if view.ctx.fire(state.owner_event, question.as_bytes())? {
+            return Ok(true);
         }
     }
-    Ok(answer)
+    Ok(false)
 }
 
 /// Why a shop may not sell from its container.
@@ -71,16 +67,15 @@ pub enum Refused {
     Locked,
 }
 
-/// Whether a player's shop may still use its container. `Ok` carries what to remember about
-/// its lock for when the owner is away.
+/// Whether a player's shop may still use its container, asked for an owner who is away too.
 pub fn shop_may_use(
     state: &State,
     view: &View<'_>,
     found: &Found,
     container: BlockPos,
-) -> Result<std::result::Result<bool, Refused>> {
+) -> Result<std::result::Result<(), Refused>> {
     let Some(owner) = found.shop.owner_id() else {
-        return Ok(Ok(false));
+        return Ok(Ok(()));
     };
     let taken = view
         .shops_touching(container)
@@ -92,26 +87,12 @@ pub fn shop_may_use(
     let Some(uuid) = economy::uuid(owner) else {
         return Ok(Err(Refused::Locked));
     };
-    let online = Player::new(uuid).name().is_ok();
-    let mut answers = Answers {
-        owner_online: online,
-        service: true,
-        lock: true,
-        locked: locked(state, view, container)?,
-        locked_before: found.shop.locked,
-        claimed_by_owner: claimed_by(view, container, owner)?,
-    };
     for half in view.halves(container) {
-        answers.service &= service_lets(view, uuid, half)?;
-        if online {
-            answers.lock &= lock_lets(state, view, owner, half)?;
+        if !service_lets(view, uuid, half)? || !lock_lets(state, view, owner, half)? {
+            return Ok(Err(Refused::Locked));
         }
     }
-    Ok(match (answers.allowed(), online) {
-        (false, _) => Err(Refused::Locked),
-        (true, true) => Ok(answers.locked),
-        (true, false) => Ok(found.shop.locked),
-    })
+    Ok(Ok(()))
 }
 
 /// Whether a shop sells from the container for somebody else than `owner`.

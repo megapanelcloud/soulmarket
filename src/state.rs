@@ -8,6 +8,7 @@ use soulshale_plugin::{Ctx, Result, Uuid, World, WorldHandle, registry_entries};
 
 use crate::config::Settings;
 use crate::logic::journal::{Move, Open};
+use crate::logic::unsaved::Unsaved;
 use crate::menus::info::Session;
 use crate::notices::Batch;
 use crate::storage::Store;
@@ -17,6 +18,8 @@ use crate::world::{Blocks, View};
 pub struct State {
     /// The event `LockBlock` answers: may this player open this block?
     pub lock_check: u32,
+    /// The event `LockBlock` answers: does this player own the lock of this block?
+    pub owner_event: u32,
     settings: RwLock<Arc<Settings>>,
     pub store: Arc<Store>,
     pub blocks: Blocks,
@@ -38,6 +41,10 @@ pub struct State {
     pub open: Mutex<Vec<Open>>,
     /// Trades whose money is still to be given back, each with the moves that do it.
     pub owed: Mutex<Vec<(Open, Vec<Move>)>>,
+    /// Owed notes whose money could not be given back was said once.
+    pub told_owed: Mutex<HashSet<i64>>,
+    /// Trades not yet known to be on the disk.
+    pub unsaved: Mutex<Unsaved>,
 }
 
 pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -45,9 +52,10 @@ pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl State {
-    pub fn new(settings: Settings, store: Arc<Store>, open: Vec<Open>, lock_check: u32) -> State {
+    pub fn new(settings: Settings, store: Arc<Store>, open: Vec<Open>, events: [u32; 2]) -> State {
         State {
-            lock_check,
+            lock_check: events[0],
+            owner_event: events[1],
             settings: RwLock::new(Arc::new(settings)),
             store,
             blocks: Blocks::default(),
@@ -60,6 +68,8 @@ impl State {
             warned: Mutex::default(),
             open: Mutex::new(open),
             owed: Mutex::default(),
+            told_owed: Mutex::default(),
+            unsaved: Mutex::default(),
         }
     }
 

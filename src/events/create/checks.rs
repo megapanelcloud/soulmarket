@@ -83,6 +83,13 @@ pub fn access(
             return Ok(Err(Refusal::new("create.protected")));
         }
     }
+    // Somebody who may only use a locked chest makes no shop on it.
+    if let Some(id) = owner.id()
+        && crate::access::locked(state, view, container)?
+        && !crate::access::owns_lock(state, view, id, container)?
+    {
+        return Ok(Err(Refusal::new("create.locked_by_other")));
+    }
     let taken = view
         .shops_touching(container)
         .iter()

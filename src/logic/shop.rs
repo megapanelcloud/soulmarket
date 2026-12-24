@@ -44,9 +44,6 @@ pub struct Shop {
     /// The account the fee went to; `None`: nobody's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fee_account: Option<String>,
-    /// The container was locked when the owner could last be asked whether it is theirs.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub locked: bool,
     /// The entity that shows the item.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display: Option<String>,
@@ -101,7 +98,6 @@ mod tests {
             container: Some((0, 0, -1)),
             fee: 0,
             fee_account: None,
-            locked: false,
             display: None,
         }
     }
@@ -109,6 +105,15 @@ mod tests {
     #[test]
     fn data_round_trips() {
         let text = shop().encode().unwrap();
+        assert_eq!(Shop::decode(&text, 3456), Some(shop()));
+    }
+
+    #[test]
+    fn a_shop_of_an_older_version_is_read() {
+        let text = shop()
+            .encode()
+            .unwrap()
+            .replacen('{', "{\"locked\":true,", 1);
         assert_eq!(Shop::decode(&text, 3456), Some(shop()));
     }
 

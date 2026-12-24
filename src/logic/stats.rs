@@ -44,6 +44,27 @@ pub struct Account {
     /// Trades that did not fit into `away` any more.
     #[serde(default)]
     pub more_away: u32,
+    /// What happened to shops while the player was away.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub events: BTreeSet<ShopEvent>,
+}
+
+/// The most shop events kept for a player who is away.
+pub const MAX_EVENTS: usize = 20;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Happened {
+    /// The shop could not trade: its chest counted as locked against the owner.
+    Locked,
+    /// The owner of the chest's lock broke the chest or the sign.
+    TakenBack,
+}
+
+/// Something that happened to a shop at a place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct ShopEvent {
+    pub what: Happened,
+    pub at: (i32, i32, i32),
 }
 
 impl Account {
@@ -60,6 +81,13 @@ impl Account {
     /// in a break looks whether the sign is gone, and only the first may pay a fee back.
     pub fn remove_shop(&mut self, place: &str) -> bool {
         self.shops.remove(place)
+    }
+
+    /// Keeps a shop event for when the owner comes back, once each.
+    pub fn keep_event(&mut self, event: ShopEvent) {
+        if self.events.len() < MAX_EVENTS {
+            self.events.insert(event);
+        }
     }
 
     /// Keeps a trade for when the owner comes back.
@@ -203,5 +231,19 @@ mod tests {
         assert_eq!(limit(10, [5, 30]), Some(30));
         assert_eq!(limit(10, [0]), None);
         assert_eq!(limit(0, [5]), None);
+    }
+
+    #[test]
+    fn shop_events_are_kept_once_and_not_endlessly() {
+        let mut account = Account::default();
+        let locked = |x| ShopEvent {
+            what: Happened::Locked,
+            at: (x, 0, 0),
+        };
+        account.keep_event(locked(0));
+        account.keep_event(locked(0));
+        assert_eq!(account.events.len(), 1);
+        (1..100).for_each(|x| account.keep_event(locked(x)));
+        assert_eq!(account.events.len(), MAX_EVENTS);
     }
 }

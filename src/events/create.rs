@@ -11,7 +11,6 @@ use soulshale_plugin::{
     BlockPos, Ctx, Owner as TaskOwner, Player, Result, Uuid, WorldHandle, scheduler,
 };
 
-use crate::access::locked;
 use crate::display;
 use crate::economy;
 use crate::item::Item;
@@ -124,10 +123,6 @@ fn plan(
         container,
         fee: 0,
         fee_account: None,
-        locked: match container {
-            Some(offset) => locked(state, view, add(pos, offset))?,
-            None => false,
-        },
         display: None,
     };
     Ok(Ok(Some((shop, item))))
@@ -232,7 +227,6 @@ pub fn reconnect(
         refuse(state, player, refusal);
         return Ok(());
     }
-    shop.locked = locked(state, view, add(pos, offset))?;
     display::remove(view, &shop);
     shop.display = None;
     show_item(state, view, pos, &mut shop, item.as_ref());

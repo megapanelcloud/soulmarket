@@ -165,6 +165,16 @@ pub fn gone(state: &State, view: &View<'_>, pos: BlockPos, shop: &Shop, by: Uuid
     }
 }
 
+/// Closes a shop whose sign stays: the sign is blank again. No fee goes back.
+pub fn end(state: &State, view: &View<'_>, pos: BlockPos, shop: &Shop, by: Uuid) -> Result<()> {
+    let sign = view.ctx.world(view.world).block_entity_at(pos);
+    sign.remove_data(SHOP_DATA)?;
+    sign.set_sign_side(true, &SignSide::default())?;
+    sign.set_sign_waxed(false)?;
+    gone(state, view, pos, shop, by, false);
+    Ok(())
+}
+
 /// Gives a fee back to its player from where it went, or keeps it for them while the economy
 /// cannot: an account that no longer has the money pays once it has it again.
 pub fn pay_back(state: &State, player: Uuid, cents: Cents, from: Option<String>) {

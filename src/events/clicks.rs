@@ -7,6 +7,7 @@ use soulshale_plugin::abi::{game_mode, hand};
 use soulshale_plugin::event::InteractEvent;
 use soulshale_plugin::{Ctx, Event as _, Owner, Player, Result, Uuid, scheduler};
 
+use crate::access;
 use crate::economy;
 use crate::logic::shop;
 use crate::logic::trade::Side;
@@ -30,6 +31,15 @@ pub fn manages(found: &Found, player: Uuid) -> bool {
     }
 }
 
+/// Whether the player owns the lock of the shop's container. It stays theirs, whoever's shop
+/// is on it.
+pub fn lock_owner(state: &State, view: &View<'_>, found: &Found, player: Uuid) -> Result<bool> {
+    match found.container() {
+        Some(at) => access::owns_lock(state, view, &economy::id(player), at),
+        None => Ok(false),
+    }
+}
+
 pub fn on_interact(state: &Arc<State>, ctx: &Ctx<'_>, e: &mut InteractEvent<'_>) -> Result<()> {
     let action = e.action();
     if action != interact::USE_ON_BLOCK && action != interact::LEFT_CLICK_BLOCK {
@@ -39,7 +49,7 @@ pub fn on_interact(state: &Arc<State>, ctx: &Ctx<'_>, e: &mut InteractEvent<'_>)
     let pos = e.pos();
     if view.block(pos).sign.is_some() {
         match view.shop_at(pos) {
-            Some(found) => on_sign(state, ctx, e, &found, action == interact::USE_ON_BLOCK),
+            Some(found) => on_sign(state, &view, e, &found, action == interact::USE_ON_BLOCK),
             None => Ok(()),
         }
     } else if action == interact::USE_ON_BLOCK {
@@ -49,28 +59,28 @@ pub fn on_interact(state: &Arc<State>, ctx: &Ctx<'_>, e: &mut InteractEvent<'_>)
     }
 }
 
-/// Whether breaking the sign is meant: the owner's left click, or a manager who sneaks or is in
-/// creative mode.
-fn breaks(ctx: &Ctx<'_>, found: &Found, player: Uuid) -> Result<bool> {
+/// Whether breaking the sign is meant: the owner's left click, or somebody else who may, who
+/// sneaks or is in creative mode.
+fn breaks(state: &State, view: &View<'_>, found: &Found, player: Uuid) -> Result<bool> {
     if owns(found, player) {
         return Ok(true);
     }
-    if !manages(found, player) {
+    let creative = Player::new(player).info()?.game_mode == game_mode::CREATIVE;
+    if !creative && !view.ctx.entity(player).sneaking()? {
         return Ok(false);
     }
-    let creative = Player::new(player).info()?.game_mode == game_mode::CREATIVE;
-    Ok(creative || ctx.entity(player).sneaking()?)
+    Ok(manages(found, player) || lock_owner(state, view, found, player)?)
 }
 
 fn on_sign(
     state: &Arc<State>,
-    ctx: &Ctx<'_>,
+    view: &View<'_>,
     e: &mut InteractEvent<'_>,
     found: &Found,
     right: bool,
 ) -> Result<()> {
     let player = e.player();
-    if !right && breaks(ctx, found, player)? {
+    if !right && breaks(state, view, found, player)? {
         return Ok(());
     }
     e.cancel();
@@ -94,7 +104,7 @@ fn on_sign(
     };
     let click = Click {
         side,
-        sneak: ctx.entity(player).sneaking()?,
+        sneak: view.ctx.entity(player).sneaking()?,
     };
     let state = Arc::clone(state);
     let (world, pos) = (e.world(), found.pos);
@@ -140,7 +150,9 @@ fn on_container(state: &Arc<State>, view: &View<'_>, e: &mut InteractEvent<'_>) 
     let Some(first) = shops.first() else {
         return Ok(());
     };
-    if shops.iter().any(|f| manages(f, player)) {
+    if shops.iter().any(|f| manages(f, player))
+        || access::owns_lock(state, view, &economy::id(player), pos)?
+    {
         return Ok(());
     }
     // Sneaking with something in the hand places it instead of opening.

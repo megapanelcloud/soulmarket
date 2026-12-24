@@ -63,8 +63,11 @@ impl ConcurrentPlugin for SoulMarket {
         permissions::register(load, settings.shops.limits.keys())?;
         let (store, open) = Store::open(&data_dir()?)
             .map_err(|e| Error::msg(format!("the data of the plugin cannot be read: {e}")))?;
-        let lock_check = load.event_kind("lockblock:check")?;
-        let state = Arc::new(State::new(settings, Arc::new(store), open, lock_check));
+        let lock_events = [
+            load.event_kind("lockblock:check")?,
+            load.event_kind("lockblock:owner")?,
+        ];
+        let state = Arc::new(State::new(settings, Arc::new(store), open, lock_events));
 
         events::register(load)?;
         commands::register(load)?;

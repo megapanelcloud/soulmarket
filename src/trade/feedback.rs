@@ -46,14 +46,20 @@ pub(super) fn refused(
 ) {
     tell(settings, client, Tone::Bad, key, []);
     sound(settings, view, client, "minecraft:entity.villager.no", 1.0);
+    let owner = found.shop.owner_id().and_then(economy::uuid);
+    if key == "trade.locked" {
+        if let Some(owner) = owner {
+            notices::locked_out(state, owner, found.pos);
+        }
+        return;
+    }
     let warning = match key {
         "trade.no_stock" => "notify.empty",
         "trade.shop_full" => "notify.full",
         "trade.owner_no_money" => "notify.no_money",
-        "trade.locked" => "notify.locked",
         _ => return,
     };
-    let Some(owner) = found.shop.owner_id().and_then(economy::uuid) else {
+    let Some(owner) = owner else {
         return;
     };
     let pos = found.pos;

@@ -4,12 +4,13 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use soulshale_plugin::{Component, Owner, Player, Uuid, scheduler};
+use soulshale_plugin::{BlockPos, Component, Owner, Player, Uuid, scheduler};
 
 use crate::config::Settings;
 use crate::economy;
 use crate::logic::money::Cents;
-use crate::logic::stats::{Named, Summary};
+use crate::logic::shop::Shop;
+use crate::logic::stats::{Happened, Named, ShopEvent, Summary};
 use crate::logic::trade::Side;
 use crate::state::{State, lock};
 use crate::texts::{self, Tone, line, sentence, value};
@@ -141,6 +142,59 @@ fn flush(state: &State, owner: Uuid) {
     }
 }
 
+fn event_key(what: Happened) -> &'static str {
+    match what {
+        Happened::Locked => "notify.locked",
+        Happened::TakenBack => "notify.taken_back",
+    }
+}
+
+fn place(settings: &Settings, (x, y, z): (i32, i32, i32)) -> [Component; 3] {
+    [x, y, z].map(|n| value(settings, n.to_string()))
+}
+
+/// Something the owner should act on: told now, or when they join again.
+fn shop_event(state: &State, owner: Uuid, event: ShopEvent) {
+    let settings = state.settings();
+    if online(owner) {
+        let key = event_key(event.what);
+        let about = format!("{key} {:?}", event.at);
+        warn(state, owner, &about, key, place(&settings, event.at));
+        return;
+    }
+    let id = economy::id(owner);
+    let wanted = settings.notifications.owner && settings.notifications.offline_summary;
+    let known = state.store.read(|a| {
+        a.get(&id)
+            .is_some_and(|a| a.quiet || a.events.contains(&event))
+    });
+    if wanted && !known {
+        state
+            .store
+            .update(|accounts| accounts.entry(id).or_default().keep_event(event));
+    }
+}
+
+/// The shop's chest counts as locked against its owner.
+pub fn locked_out(state: &State, owner: Uuid, pos: BlockPos) {
+    let event = ShopEvent {
+        what: Happened::Locked,
+        at: (pos.x, pos.y, pos.z),
+    };
+    shop_event(state, owner, event);
+}
+
+/// The owner of the chest's lock ended somebody's shop on it.
+pub fn taken_back(state: &State, shop: &Shop, pos: BlockPos) {
+    if let Some(owner) = shop.owner_id().and_then(economy::uuid) {
+        let event = ShopEvent {
+            what: Happened::TakenBack,
+            at: (pos.x, pos.y, pos.z),
+        };
+        shop_event(state, owner, event);
+    }
+}
+
 /// A shop lacks something. Told to an owner who is here, not again for a while.
 pub fn warn(
     state: &State,
@@ -179,18 +233,27 @@ pub fn welcome_back(state: &Arc<State>, player: Uuid) {
         return;
     }
     let id = economy::id(player);
-    let empty = state
-        .store
-        .read(|a| a.get(&id).is_none_or(|a| a.away.is_empty()));
+    let empty = state.store.read(|a| {
+        a.get(&id)
+            .is_none_or(|a| a.away.is_empty() && a.events.is_empty())
+    });
     if empty {
         return;
     }
-    let (away, more) = state.store.update(|accounts| {
+    let (away, more, events) = state.store.update(|accounts| {
         let account = accounts.entry(id).or_default();
         let more = std::mem::take(&mut account.more_away);
-        (std::mem::take(&mut account.away), more)
+        let events = std::mem::take(&mut account.events);
+        (std::mem::take(&mut account.away), more, events)
     });
-    report(&state.settings(), player, &away, more);
+    let settings = state.settings();
+    if !away.is_empty() {
+        report(&settings, player, &away, more);
+    }
+    for event in events {
+        let at = place(&settings, event.at);
+        texts::tell(&settings, player, Tone::Accent, event_key(event.what), at);
+    }
 }
 
 fn report(settings: &Settings, player: Uuid, away: &[Summary], more: u32) {

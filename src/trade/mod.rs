@@ -2,6 +2,7 @@
 //! the clicking player, where every change of the world applies at once.
 
 mod commit;
+mod confirm;
 mod feedback;
 mod moves;
 
@@ -19,7 +20,6 @@ use crate::logic::shop::{Owner, Shop};
 use crate::logic::slots::{self, Slot};
 use crate::logic::trade::{Limit, Offer, Side, plan};
 use crate::permissions as node;
-use crate::shops;
 use crate::state::State;
 use crate::texts::{Tone, tell};
 use crate::world::{Found, View, add};
@@ -212,16 +212,7 @@ fn may_sell_from(
     at: BlockPos,
 ) -> Result<std::result::Result<(), Stop>> {
     Ok(match access::shop_may_use(state, view, found, at)? {
-        Ok(locked) => {
-            if locked != found.shop.locked {
-                let shop = Shop {
-                    locked,
-                    ..found.shop.clone()
-                };
-                shops::save(view, found.pos, &shop)?;
-            }
-            Ok(())
-        }
+        Ok(()) => Ok(()),
         Err(access::Refused::Taken) => Err(Stop("trade.taken")),
         Err(access::Refused::Locked) => Err(Stop("trade.locked")),
     })

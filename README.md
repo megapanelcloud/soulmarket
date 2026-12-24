@@ -41,7 +41,7 @@ contributors, and keeps its way of writing signs.
 2. Install an economy plugin.
 3. Restart the server. `plugins/soulmarket/config.toml` appears with every setting explained.
 
-Needs Soulshale 0.1.0-beta.38 (Minecraft 26.4.1) or later. The package holds the library for Linux
+Needs Soulshale 0.1.0-beta.39 (Minecraft 26.4.1) or later. The package holds the library for Linux
 x86_64; build it yourself with `cargo build --release` for other platforms.
 
 ## Make a shop

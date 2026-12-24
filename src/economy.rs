@@ -79,7 +79,7 @@ pub fn apply(movement: &Move) -> Result<(), Failure> {
             None => Ok(()),
             Some(Refusal::InsufficientFunds | Refusal::NoAccount) => Err(Failure::Poor),
             Some(Refusal::Limit) => Err(Failure::Full),
-            Some(Refusal::InvalidAmount | Refusal::Failed) => Err(Failure::Other),
+            Some(_) => Err(Failure::Other),
         },
         Err(e) if e.code() == ErrorCode::NotFound => Err(Failure::Poor),
         Err(e) => {

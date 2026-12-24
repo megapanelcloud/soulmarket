@@ -5,11 +5,9 @@ use std::sync::Arc;
 use soulshale_plugin::event::Custom;
 use soulshale_plugin::{BlockPos, Ctx, Event as _, EventKind, Result};
 
-use super::clicks::{manages, owns};
-use crate::access;
+use super::clicks::manages;
 use crate::economy;
 use crate::logic::lock;
-use crate::logic::shop::Shop;
 use crate::shops;
 use crate::state::{State, find_dimension};
 use crate::texts::{Tone, tell, value};
@@ -39,15 +37,6 @@ pub fn on_protect(
         let owner = value(&settings, shops::owner_name(&settings, &other.shop));
         tell(&settings, player, Tone::Bad, "protect.break", [owner]);
         return Ok(());
-    }
-    access::note_claim(state, &view, pos, player)?;
-    // The owner's own lock: remembered for when they are away.
-    for f in found.iter().filter(|f| owns(f, player) && !f.shop.locked) {
-        let shop = Shop {
-            locked: true,
-            ..f.shop.clone()
-        };
-        shops::save(&view, f.pos, &shop)?;
     }
     Ok(())
 }

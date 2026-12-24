@@ -13,3 +13,4 @@ pub mod snbt;
 pub mod stats;
 pub mod text;
 pub mod trade;
+pub mod unsaved;

@@ -9,7 +9,7 @@ It explains owners and threads, where to look up events and functions, and the r
 ## This plugin
 
 - Kind: native (Rust, edition 2024, toolchain in `rust-toolchain.toml`)
-- Oldest Soulshale release supported: `v0.1.0-beta.38+mc26.4.1` (the SDK is pinned to it in `Cargo.toml`)
+- Oldest Soulshale release supported: `v0.1.0-beta.39+mc26.4.1` (the SDK is pinned to it in `Cargo.toml`)
 - Build: `cargo build --release`; package: `scripts/package.sh`
 - Test: `cargo test` for the logic; on a local server with
   [soulshale-bots](https://github.com/hthoene/soulshale-bots)

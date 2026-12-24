@@ -7,10 +7,11 @@ use soulshale_plugin::{
     BlockPos, BlockState, Ctx, Event as _, Owner, Result, Uuid, WorldHandle, scheduler,
 };
 
-use super::clicks::{manages, owns};
+use super::clicks::{lock_owner, manages, owns};
 use super::reconnect;
 use crate::config::Settings;
 use crate::display;
+use crate::notices;
 use crate::shops;
 use crate::state::State;
 use crate::texts::{Tone, tell, value};
@@ -24,14 +25,21 @@ pub fn on_break(state: &Arc<State>, ctx: &Ctx<'_>, e: &mut PlayerBlockEvent<'_>)
         return Ok(());
     }
     let player = e.player();
-    if let Some(other) = found.iter().find(|f| !manages(f, player)) {
-        e.cancel();
-        let settings = state.settings();
-        let owner = value(&settings, shops::owner_name(&settings, &other.shop));
-        tell(&settings, player, Tone::Bad, "protect.break", [owner]);
-        return Ok(());
+    let mut touched = Vec::with_capacity(found.len());
+    for shop in found {
+        let may = manages(&shop, player);
+        // The owner of the lock takes the chest back, whoever's shop is on it.
+        let takes_back = !may && lock_owner(state, &view, &shop, player)?;
+        if !may && !takes_back {
+            e.cancel();
+            let settings = state.settings();
+            let owner = value(&settings, shops::owner_name(&settings, &shop.shop));
+            tell(&settings, player, Tone::Bad, "protect.break", [owner]);
+            return Ok(());
+        }
+        touched.push((shop, takes_back));
     }
-    look_again_later(state, e.world(), pos, player, found)
+    look_again_later(state, e.world(), pos, player, touched)
 }
 
 /// Once the block is gone: which shops went with it, and which only lost a part.
@@ -40,12 +48,12 @@ fn look_again_later(
     world: WorldHandle,
     pos: BlockPos,
     player: Uuid,
-    found: Vec<Found>,
+    found: Vec<(Found, bool)>,
 ) -> Result<()> {
     let state = Arc::clone(state);
     scheduler::run_on(Owner::of_block(world, pos), 1, move |ctx| {
-        for shop in &found {
-            look_again(&state, ctx, world, shop, pos, player)?;
+        for (shop, takes_back) in &found {
+            look_again(&state, ctx, world, shop, pos, player, *takes_back)?;
         }
         Ok(())
     })?;
@@ -59,6 +67,7 @@ fn look_again(
     before: &Found,
     broken: BlockPos,
     player: Uuid,
+    takes_back: bool,
 ) -> Result<()> {
     let view = state.view(ctx, world);
     let settings = state.settings();
@@ -67,6 +76,9 @@ fn look_again(
         if view.block(before.pos).sign.is_none() {
             let own = owns(before, player);
             shops::gone(state, &view, before.pos, &before.shop, player, own);
+            if takes_back {
+                notices::taken_back(state, &before.shop, before.pos);
+            }
             if own {
                 tell(&settings, player, Tone::Plain, "shop.removed", []);
             } else {
@@ -86,6 +98,19 @@ fn look_again(
         return Ok(());
     };
     if settings.is_container(&view.block(add(found.pos, offset)).key) {
+        return Ok(());
+    }
+    if takes_back && before.container().is_some_and(|c| same(c, broken)) {
+        shops::end(state, &view, found.pos, &found.shop, player)?;
+        notices::taken_back(state, &found.shop, found.pos);
+        let owner = value(&settings, shops::owner_name(&settings, &found.shop));
+        tell(
+            &settings,
+            player,
+            Tone::Plain,
+            "shop.removed_other",
+            [owner],
+        );
         return Ok(());
     }
     // Its container is gone. The shop keeps its place: moving on to a neighbouring container
