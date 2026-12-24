@@ -13,6 +13,7 @@ use crate::config::{Settings, Sneak};
 use crate::economy;
 use crate::inventory::Contents;
 use crate::item::Item;
+use crate::logic::block;
 use crate::logic::shop::{Owner, Shop};
 use crate::logic::slots::{self, Slot};
 use crate::logic::trade::{Limit, Offer, Side, plan};
@@ -130,6 +131,10 @@ fn check<'a>(
         return Ok(Err(Stop("trade.pending")));
     };
     let item = Item::parse(data)?;
+    // Also shops made before the item was blocked.
+    if settings.blocked(&item.key) {
+        return Ok(Err(Stop("trade.blocked")));
+    }
     let (price, none) = match click.side {
         Side::Buy => (shop.buy, "trade.no_buying"),
         Side::Sell => (shop.sell, "trade.no_selling"),
@@ -143,8 +148,12 @@ fn check<'a>(
     let chest = match shop.container {
         Some(offset) if shop.owner != Owner::Admin => {
             let at = add(found.pos, offset);
-            if !settings.is_container(&view.block(at).key) {
+            let key = &view.block(at).key;
+            if !settings.is_container(key) {
                 return Ok(Err(Stop("trade.no_chest")));
+            }
+            if click.side == Side::Sell && block::nests(key, &item.key) {
+                return Ok(Err(Stop("trade.no_nesting")));
             }
             Some(Contents::block(view.ctx, view.world, at)?)
         }

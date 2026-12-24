@@ -39,9 +39,9 @@ pub fn item(
             Found::None => return Ok(Err(Refusal::with("create.unknown_item", line))),
         }
     };
-    let blocked = &state.settings().shops.blocked_items;
+    let settings = state.settings();
     Ok(match item {
-        Some(item) if blocked.contains(&item.key) => Err(Refusal::new("create.blocked_item")),
+        Some(item) if settings.blocked(&item.key) => Err(Refusal::new("create.blocked_item")),
         item => Ok(item),
     })
 }

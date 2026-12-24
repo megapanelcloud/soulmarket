@@ -209,6 +209,14 @@ impl Settings {
         money::from_f64(self.shops.removal_refund).min(money::MAX_PRICE)
     }
 
+    /// Whether no shop may trade this item.
+    pub fn blocked(&self, key: &str) -> bool {
+        self.shops
+            .blocked_items
+            .iter()
+            .any(|blocked| blocked == key)
+    }
+
     /// Whether shops may sell from blocks of this key.
     pub fn is_container(&self, key: &str) -> bool {
         let path = key.strip_prefix("minecraft:").unwrap_or(key);
@@ -248,7 +256,7 @@ mod tests {
         .unwrap();
         assert_eq!(read.shops.max_quantity, 1);
         assert_eq!(read.shops.admin_name, "Admin Shop");
-        assert_eq!(read.shops.blocked_items, ["minecraft:bedrock"]);
+        assert!(read.blocked("minecraft:bedrock") && !read.blocked("minecraft:stone"));
         assert_eq!(read.creation_fee(), 0);
         assert!(Settings::parse("shops = 3").is_err());
     }

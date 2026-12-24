@@ -8,6 +8,7 @@ use crate::economy;
 use crate::events::owns;
 use crate::inventory::Contents;
 use crate::item::Item;
+use crate::logic::block;
 use crate::logic::money;
 use crate::logic::shop::{Owner, Shop};
 use crate::logic::trade::{Side, total};
@@ -50,8 +51,14 @@ fn levels(view: &View<'_>, found: &Found, item: &Item) -> Result<Option<(u32, u3
     else {
         return Ok(None);
     };
-    let chest = Contents::block(view.ctx, view.world, add(found.pos, offset))?;
-    Ok(Some((chest.count(item), chest.room(item))))
+    let at = add(found.pos, offset);
+    let chest = Contents::block(view.ctx, view.world, at)?;
+    let room = if block::nests(&view.block(at).key, &item.key) {
+        0
+    } else {
+        chest.room(item)
+    };
+    Ok(Some((chest.count(item), room)))
 }
 
 fn info(

@@ -68,6 +68,12 @@ pub fn read(state: &str) -> Block {
     }
 }
 
+/// Whether putting the item into the container would nest shulker boxes, which the game never
+/// allows.
+pub fn nests(container: &str, item: &str) -> bool {
+    container.ends_with("shulker_box") && item.ends_with("shulker_box")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,6 +90,13 @@ mod tests {
             Some(vec![chest::WEST, chest::EAST])
         );
         assert_eq!(read("minecraft:stone").sign, None);
+    }
+
+    #[test]
+    fn shulker_boxes_do_not_nest() {
+        assert!(nests("minecraft:shulker_box", "minecraft:red_shulker_box"));
+        assert!(!nests("minecraft:chest", "minecraft:red_shulker_box"));
+        assert!(!nests("minecraft:lime_shulker_box", "minecraft:diamond"));
     }
 
     #[test]

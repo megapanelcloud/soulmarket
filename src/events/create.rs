@@ -219,7 +219,7 @@ pub fn set_item_later(
             return Ok(());
         }
         let item = Item::parse(&data)?;
-        if state.settings().shops.blocked_items.contains(&item.key) {
+        if state.settings().blocked(&item.key) {
             refuse(&state, player, Refusal::new("create.blocked_item"));
             return Ok(());
         }

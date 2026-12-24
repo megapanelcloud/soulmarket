@@ -41,6 +41,8 @@
   "soulmarket.trade.pending": "This shop is not set up yet.",
   "soulmarket.trade.no_buying": "This shop sells nothing, you can only sell to it.",
   "soulmarket.trade.no_selling": "This shop buys nothing, you can only buy from it.",
+  "soulmarket.trade.no_nesting": "A shulker box cannot hold another shulker box.",
+  "soulmarket.trade.blocked": "This item is no longer traded on this server.",
   "soulmarket.trade.no_chest": "This shop has lost its chest.",
   "soulmarket.trade.no_stock": "This shop is sold out.",
   "soulmarket.trade.no_items": "You do not have enough of this item.",

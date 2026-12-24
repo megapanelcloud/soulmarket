@@ -41,6 +41,8 @@
   "soulmarket.trade.pending": "Dieser Shop ist noch nicht fertig eingerichtet.",
   "soulmarket.trade.no_buying": "Dieser Shop verkauft nichts, du kannst nur an ihn verkaufen.",
   "soulmarket.trade.no_selling": "Dieser Shop kauft nichts an, du kannst nur bei ihm kaufen.",
+  "soulmarket.trade.no_nesting": "In eine Shulkerkiste passt keine Shulkerkiste.",
+  "soulmarket.trade.blocked": "Dieses Item wird auf diesem Server nicht mehr gehandelt.",
   "soulmarket.trade.no_chest": "Diesem Shop fehlt die Kiste.",
   "soulmarket.trade.no_stock": "Dieser Shop ist ausverkauft.",
   "soulmarket.trade.no_items": "Du hast nicht genug von diesem Item.",
