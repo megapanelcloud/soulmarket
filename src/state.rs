@@ -1,0 +1,124 @@
+//! What the handlers share. No lock here is held while the server is called.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
+use std::time::{Duration, Instant};
+
+use soulshale_plugin::{Ctx, Uuid, World, WorldHandle};
+
+use crate::config::Settings;
+use crate::menus::info::Session;
+use crate::notices::Batch;
+use crate::storage::Store;
+use crate::world::{Blocks, View};
+
+#[derive(Debug)]
+pub struct State {
+    settings: RwLock<Arc<Settings>>,
+    pub store: Arc<Store>,
+    pub blocks: Blocks,
+    /// Every item type, for names on signs.
+    pub item_keys: RwLock<Arc<Vec<String>>>,
+    /// The last trade of each player.
+    clicks: Mutex<HashMap<u128, Instant>>,
+    /// The open shop menus.
+    pub menus: Mutex<HashMap<u128, Session>>,
+    /// Trades owners are about to hear of.
+    pub batches: Mutex<HashMap<u128, Vec<Batch>>>,
+    /// When an owner last heard that a shop is empty or full.
+    pub warned: Mutex<HashMap<String, Instant>>,
+    /// Trades of the journal that could not be undone yet, by their number.
+    pub stuck: Mutex<HashSet<i64>>,
+}
+
+pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl State {
+    pub fn new(settings: Settings, store: Arc<Store>) -> State {
+        State {
+            settings: RwLock::new(Arc::new(settings)),
+            store,
+            blocks: Blocks::default(),
+            item_keys: RwLock::default(),
+            clicks: Mutex::default(),
+            menus: Mutex::default(),
+            batches: Mutex::default(),
+            warned: Mutex::default(),
+            stuck: Mutex::default(),
+        }
+    }
+
+    pub fn settings(&self) -> Arc<Settings> {
+        Arc::clone(&self.settings.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    pub fn replace_settings(&self, settings: Settings) {
+        *self.settings.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(settings);
+    }
+
+    pub fn item_keys(&self) -> Arc<Vec<String>> {
+        Arc::clone(&self.item_keys.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    pub fn view<'a>(&'a self, ctx: &'a Ctx<'a>, world: WorldHandle) -> View<'a> {
+        View {
+            ctx,
+            world,
+            blocks: &self.blocks,
+            max_quantity: self.settings().shops.max_quantity,
+        }
+    }
+
+    /// Whether a player may trade again; notes the time when so.
+    pub fn may_click(&self, player: Uuid) -> bool {
+        let wait = Duration::from_millis(self.settings().trade.cooldown);
+        let now = Instant::now();
+        let mut clicks = lock(&self.clicks);
+        let soon = clicks
+            .get(&player.to_u128())
+            .is_some_and(|&at| now.duration_since(at) < wait);
+        if !soon {
+            clicks.insert(player.to_u128(), now);
+        }
+        !soon
+    }
+
+    pub fn forget(&self, player: Uuid) {
+        lock(&self.clicks).remove(&player.to_u128());
+        lock(&self.menus).remove(&player.to_u128());
+    }
+}
+
+/// The key of a world that stays over restarts.
+pub fn world_key(world: WorldHandle) -> Option<String> {
+    let mut key = None;
+    World(world)
+        .info(|info| key = Some(format!("{:032x}", info.uid.to_u128())))
+        .ok()?;
+    key
+}
+
+/// The loaded world of a key.
+pub fn find_world(key: &str) -> Option<WorldHandle> {
+    World::all()
+        .ok()?
+        .into_iter()
+        .map(|w| w.0)
+        .find(|&w| world_key(w).as_deref() == Some(key))
+}
+
+/// The dimension key of a world, the name other plugins find it by.
+pub fn dimension(world: WorldHandle) -> Option<String> {
+    let mut name = None;
+    World(world)
+        .info(|info| {
+            // SAFETY: the string is the server's and lives for this call, which copies it.
+            #[expect(unsafe_code, reason = "the SDK has no safe reader of this string")]
+            let text = unsafe { info.dimension.to_str() };
+            name = Some(text.to_owned());
+        })
+        .ok()?;
+    name
+}

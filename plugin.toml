@@ -1,0 +1,15 @@
+# The package description the server reads before it loads the library.
+id = "soulmarket"
+name = "SoulMarket"
+version = "0.1.0"
+# Plugin API version the plugin needs.
+api = "1.0"
+# Base name of the library: libsoulmarket.so, soulmarket.dll, libsoulmarket.dylib
+library = "soulmarket"
+threading = "concurrent"
+soft-depends = ["soulbasics", "lockblock", "soulshale-placeholders", "soulshale-perms"]
+uses = ["files"]
+# No repeating timers: everything happens when somebody does something.
+sleep-safe = true
+authors = ["MegaPanel"]
+description = "Player shops with a chest and a sign. A native port of ChestShop (LGPL-2.1, Acrobot and contributors)."

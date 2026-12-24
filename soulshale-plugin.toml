@@ -1,0 +1,6 @@
+#:schema https://soulshale.org/schemas/soulshale-plugin-1.json
+format = 1
+name = "SoulMarket"
+description = "Player shops with a chest and a sign: buy and sell by clicking, admin shops, protection. A native port of ChestShop."
+image = "docs/images/icon.png"
+category = "economy"

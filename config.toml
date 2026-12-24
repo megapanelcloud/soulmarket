@@ -1,0 +1,82 @@
+# SoulMarket. Read again with /market reload.
+config-version = 1
+
+# The language of signs, menus and the console. Chat messages follow each player's own language.
+# Shipped: en_us, de_de.
+language = "en_us"
+
+[shops]
+# What a shop sign can sell from. "shulker_box" stands for every color.
+containers = ["chest", "trapped_chest", "barrel", "shulker_box"]
+# The most items one click of a sign may trade.
+max-quantity = 3456
+# The most shops a player may have; 0 means no limit.
+max-per-player = 100
+# The first line of a shop with endless stock and money (needs soulmarket.adminshop).
+admin-name = "Admin Shop"
+# Money taken when a player creates a shop.
+creation-fee = 0.0
+# Money given back when the owner breaks the shop again; never more than the fee that was paid.
+removal-refund = 0.0
+# Allow a shop that pays more for an item than it sells it for. Such a shop can be emptied of
+# money by buying and selling in turns.
+allow-sell-above-buy = false
+# A small floating copy of the item above the chest.
+display-item = true
+# Items no shop may trade, e.g. ["bedrock", "command_block"].
+blocked-items = []
+
+# Higher limits for groups: every name here makes the permission soulmarket.limit.<name>.
+[shops.limits]
+# vip = 250
+
+[trade]
+# What a click while sneaking trades: "stack" (a full stack), "everything" (all that there is),
+# or "off".
+sneak = "stack"
+# Trade as much as money, stock and space allow when the full amount does not.
+partial = true
+# Right click sells and left click buys instead.
+reverse-buttons = false
+# Players in creative mode cannot trade.
+ignore-creative = true
+# Milliseconds between two trades of a player.
+cooldown = 250
+
+[tax]
+# Percent of the money a player receives from a trade with a player shop.
+percent = 0.0
+# Percent taken at admin shops.
+admin-percent = 0.0
+# The player name that receives taxes and creation fees; empty: the money is gone.
+account = ""
+
+[protection]
+# Hoppers may take items out of shop containers. Putting items in always works.
+hoppers-take = false
+
+[notifications]
+# Tell shop owners what customers do.
+owner = true
+# Trades within this many seconds are told in one message.
+batch-seconds = 3
+# Tell owners at their next join what happened while they were away.
+offline-summary = true
+# How often an owner hears that the same shop is empty or full, in seconds.
+stock-warning-seconds = 600
+
+[feedback]
+sounds = true
+
+[colors]
+accent = "#f5b942"
+text = "#c9c9c9"
+value = "#ffffff"
+good = "#7ed957"
+bad = "#ff6b6b"
+# Dye colors on shop signs.
+sign-owner = "black"
+sign-amount = "black"
+sign-buy = "dark_green"
+sign-sell = "dark_red"
+sign-item = "dark_blue"
