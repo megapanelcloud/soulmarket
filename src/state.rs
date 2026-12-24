@@ -161,6 +161,16 @@ pub fn find_world(key: &str) -> Option<WorldHandle> {
         .find(|&w| world_key(w).as_deref() == Some(key))
 }
 
+/// The loaded world of a dimension key. `World::find` does not know all of them on every
+/// server release.
+pub fn find_dimension(name: &str) -> Option<WorldHandle> {
+    World::all()
+        .ok()?
+        .into_iter()
+        .map(|w| w.0)
+        .find(|&w| dimension(w).as_deref() == Some(name))
+}
+
 /// The dimension key of a world, the name other plugins find it by.
 pub fn dimension(world: WorldHandle) -> Option<String> {
     let mut name = None;

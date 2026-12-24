@@ -3,14 +3,14 @@
 use std::sync::Arc;
 
 use soulshale_plugin::event::Custom;
-use soulshale_plugin::{BlockPos, Ctx, Event as _, EventKind, Result, World};
+use soulshale_plugin::{BlockPos, Ctx, Event as _, EventKind, Result};
 
 use super::clicks::{manages, owns};
 use crate::economy;
 use crate::logic::lock;
 use crate::logic::shop::Shop;
 use crate::shops;
-use crate::state::State;
+use crate::state::{State, find_dimension};
 
 pub fn on_protect(
     state: &Arc<State>,
@@ -24,7 +24,9 @@ pub fn on_protect(
     let Some(player) = economy::uuid(&player) else {
         return Ok(());
     };
-    let World(world) = World::find(world)?;
+    let Some(world) = find_dimension(world) else {
+        return Ok(());
+    };
     let view = state.view(ctx, world);
     let found = view.shops_touching(BlockPos { x, y, z });
     if found.iter().any(|f| !manages(f, player)) {
