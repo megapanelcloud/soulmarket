@@ -12,17 +12,20 @@ pub struct Answers {
     pub locked: bool,
     /// It did so already when the owner could last be asked.
     pub locked_before: bool,
+    /// Whether the owner is the one who locked it, when that was seen.
+    pub claimed_by_owner: Option<bool>,
 }
 
 impl Answers {
-    /// Whether the shop may trade. For an owner who is away, a lock that was there before is
-    /// taken as theirs; one that appeared since is not.
+    /// Whether the shop may trade. `LockBlock` cannot be asked about an owner who is away: a
+    /// lock then counts as theirs when they made it, or, if nobody saw who did, when it was
+    /// there before.
     pub fn allowed(self) -> bool {
         self.service
             && if self.owner_online {
                 self.lock
             } else {
-                !self.locked || self.locked_before
+                !self.locked || self.claimed_by_owner.unwrap_or(self.locked_before)
             }
     }
 }
@@ -63,6 +66,7 @@ mod tests {
             lock: !locked,
             locked,
             locked_before,
+            claimed_by_owner: None,
         }
     }
 
@@ -72,6 +76,17 @@ mod tests {
         assert!(away(false, true).allowed());
         assert!(away(true, true).allowed());
         assert!(!away(true, false).allowed());
+    }
+
+    #[test]
+    fn the_one_who_locked_counts_for_an_absent_owner() {
+        let by = |owner, locked_before| Answers {
+            claimed_by_owner: Some(owner),
+            ..away(true, locked_before)
+        };
+        assert!(by(true, false).allowed());
+        // Somebody else's lock, also when the owner could use it once.
+        assert!(!by(false, true).allowed());
     }
 
     #[test]

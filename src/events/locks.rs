@@ -6,6 +6,7 @@ use soulshale_plugin::event::Custom;
 use soulshale_plugin::{BlockPos, Ctx, Event as _, EventKind, Result};
 
 use super::clicks::{manages, owns};
+use crate::access;
 use crate::economy;
 use crate::logic::lock;
 use crate::logic::shop::Shop;
@@ -28,11 +29,13 @@ pub fn on_protect(
         return Ok(());
     };
     let view = state.view(ctx, world);
-    let found = view.shops_touching(BlockPos { x, y, z });
+    let pos = BlockPos { x, y, z };
+    let found = view.shops_touching(pos);
     if found.iter().any(|f| !manages(f, player)) {
         e.cancel();
         return Ok(());
     }
+    access::note_claim(state, &view, pos, player)?;
     // The owner's own lock: remembered for when they are away.
     for f in found.iter().filter(|f| owns(f, player) && !f.shop.locked) {
         let shop = Shop {

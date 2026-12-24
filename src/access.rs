@@ -2,7 +2,7 @@
 //! `LockBlock`'s event `lockblock:check`.
 
 use soulshale_plugin::services::{self, Action};
-use soulshale_plugin::{BlockPos, Player, Result, Uuid, World};
+use soulshale_plugin::{BlockPos, DataHolder, Player, Result, Uuid, World};
 
 use crate::economy;
 use crate::logic::lock::{self, Answers};
@@ -36,6 +36,30 @@ pub fn locked(state: &State, view: &View<'_>, container: BlockPos) -> Result<boo
         }
     }
     Ok(false)
+}
+
+/// Who locked a container, kept on it.
+const CLAIMER: &str = "soulmarket:claimer";
+
+/// Keeps who is about to lock a block, when it is a container.
+pub fn note_claim(state: &State, view: &View<'_>, pos: BlockPos, player: Uuid) -> Result<()> {
+    if state.settings().is_container(&view.block(pos).key) {
+        let container = view.ctx.world(view.world).block_entity_at(pos);
+        container.put_data(CLAIMER, economy::id(player))?;
+    }
+    Ok(())
+}
+
+/// Whether the owner is who locked the container, when somebody was seen doing so.
+fn claimed_by(view: &View<'_>, container: BlockPos, owner: &str) -> Result<Option<bool>> {
+    let mut answer = None;
+    for half in view.halves(container) {
+        let entity = view.ctx.world(view.world).block_entity_at(half);
+        if let Some(claimer) = entity.get_data::<String>(CLAIMER)? {
+            answer = Some(answer.unwrap_or(true) && claimer == owner);
+        }
+    }
+    Ok(answer)
 }
 
 /// Why a shop may not sell from its container.
@@ -75,6 +99,7 @@ pub fn shop_may_use(
         lock: true,
         locked: locked(state, view, container)?,
         locked_before: found.shop.locked,
+        claimed_by_owner: claimed_by(view, container, owner)?,
     };
     for half in view.halves(container) {
         answers.service &= service_lets(view, uuid, half)?;
