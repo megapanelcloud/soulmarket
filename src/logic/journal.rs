@@ -55,7 +55,10 @@ pub fn line(entry: &Line) -> Result<String, serde_json::Error> {
 /// crash is left out: nothing of its trade had happened to the items yet.
 pub fn open_trades(text: &str) -> Vec<Open> {
     let mut open: Vec<Open> = Vec::new();
-    for entry in text.lines().filter_map(|l| serde_json::from_str::<Line>(l).ok()) {
+    for entry in text
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Line>(l).ok())
+    {
         match entry {
             Line::Open(trade) => open.push(trade),
             Line::Done(number) => open.retain(|t| t.number != number),
@@ -69,9 +72,12 @@ pub fn committed(trade: &Open, mark: Option<i64>) -> bool {
     mark.is_some_and(|mark| mark >= trade.number)
 }
 
-/// The moves that undo a trade, last first.
+/// The moves that undo a trade, last first. Money given out of nothing is left alone: the
+/// economy plugin holds it back until the items are saved and drops it itself, and taking it
+/// again here would take it twice.
 pub fn undo(trade: &Open) -> Vec<Move> {
-    trade.moves.iter().rev().map(Move::reversed).collect()
+    let paid = trade.moves.iter().filter(|m| m.from.is_some());
+    paid.rev().map(Move::reversed).collect()
 }
 
 /// The number of the next trade: it grows also over restarts and lost files.
@@ -126,6 +132,17 @@ mod tests {
         assert_eq!(undone[0].to.as_deref(), Some("o"));
         assert_eq!(undone[1].from.as_deref(), Some("o"));
         assert_eq!(undone[1].to.as_deref(), Some("c"));
+    }
+
+    #[test]
+    fn money_from_nobody_is_not_taken_back() {
+        let mut sale = trade(1);
+        sale.moves = vec![Move {
+            from: None,
+            to: Some("c".to_owned()),
+            cents: 100,
+        }];
+        assert_eq!(undo(&sale), Vec::new());
     }
 
     #[test]

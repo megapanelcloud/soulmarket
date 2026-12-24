@@ -10,9 +10,8 @@ use crate::config::Settings;
 use crate::logic::text::fill;
 
 /// The English texts, for a language or key the server does not know.
-static ENGLISH: LazyLock<BTreeMap<String, String>> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../lang/en_us.json")).unwrap_or_default()
-});
+static ENGLISH: LazyLock<BTreeMap<String, String>> =
+    LazyLock::new(|| serde_json::from_str(include_str!("../lang/en_us.json")).unwrap_or_default());
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
@@ -37,9 +36,7 @@ pub fn color(settings: &Settings, tone: Tone) -> TextColor {
 
 /// A color name or `#rrggbb`; white for nonsense.
 pub fn parse_color(name: &str) -> TextColor {
-    TextColor::parse(name).unwrap_or_else(|| {
-        TextColor::parse("white").unwrap_or_else(|| TextColor::from(soulshale_plugin::Color::WHITE))
-    })
+    TextColor::parse(name).unwrap_or(TextColor::WHITE)
 }
 
 /// A value inside a message.
@@ -109,10 +106,11 @@ mod tests {
         assert_eq!(keys(include_str!("../lang/de_de.json")), english);
     }
 
-    /// Every `soulmarket.` key the code names exists.
+    /// Every key the code names exists, also the ones it puts together.
     #[test]
     fn the_code_names_only_known_keys() {
-        let english = &*ENGLISH;
+        let known = |key: &str| ENGLISH.contains_key(&format!("soulmarket.{key}"));
+        let areas: BTreeSet<&str> = ENGLISH.keys().filter_map(|k| k.split('.').nth(1)).collect();
         let mut unknown = Vec::new();
         let mut folders = vec![std::path::PathBuf::from("src")];
         while let Some(folder) = folders.pop() {
@@ -123,17 +121,33 @@ mod tests {
                     continue;
                 }
                 let source = std::fs::read_to_string(&path).unwrap();
-                for part in source.split("\"#").skip(1) {
-                    let key = part.split('"').next().unwrap_or_default();
-                    let is_key = !key.is_empty()
-                        && key.contains('.')
-                        && key.chars().all(|c| c.is_ascii_lowercase() || c == '.' || c == '_');
-                    if is_key && !english.contains_key(&format!("soulmarket.{key}")) {
-                        unknown.push(key.to_owned());
+                for part in source.split('"') {
+                    let named = part.split_once('.').is_some_and(|(area, rest)| {
+                        areas.contains(area)
+                            && !rest.is_empty()
+                            && rest.chars().all(|c| c.is_ascii_lowercase() || c == '_')
+                    });
+                    if named && !known(part) {
+                        unknown.push(part.to_owned());
                     }
                 }
             }
         }
+        for verb in ["buy", "sell"] {
+            let built = [
+                format!("menu.{verb}"),
+                format!("menu.{verb}_price"),
+                format!("menu.no_{verb}"),
+                format!("menu.may_not_{verb}"),
+            ];
+            unknown.extend(built.into_iter().filter(|k| !known(k)));
+        }
+        unknown.extend(
+            ["button.right", "button.left"]
+                .iter()
+                .filter(|k| !known(k))
+                .map(ToString::to_string),
+        );
         assert!(unknown.is_empty(), "{unknown:?}");
     }
 }

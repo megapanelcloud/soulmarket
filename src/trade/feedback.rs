@@ -10,6 +10,7 @@ use crate::config::Settings;
 use crate::economy;
 use crate::logic::shop::Owner;
 use crate::logic::trade::Side;
+use crate::menus;
 use crate::notices;
 use crate::shops::{self, owner_name};
 use crate::state::State;
@@ -88,18 +89,30 @@ pub(super) fn done(
     );
     if trade.side == Side::Sell && payment.tax > 0 {
         let tax = value(settings, economy::format(payment.tax));
-        body = body
-            .append(Component::text(" "))
-            .append(sentence(settings, Tone::Plain, "trade.tax", [tax]));
+        body = body.append(Component::text(" ")).append(sentence(
+            settings,
+            Tone::Plain,
+            "trade.tax",
+            [tax],
+        ));
     }
     texts::send(trade.client, texts::line(settings, body).into());
     let pitch = match trade.side {
         Side::Buy => 1.0,
         Side::Sell => 1.4,
     };
-    sound(settings, view, trade.client, "minecraft:entity.experience_orb.pickup", pitch);
+    sound(
+        settings,
+        view,
+        trade.client,
+        "minecraft:entity.experience_orb.pickup",
+        pitch,
+    );
     tell_owner(state, trade, payment);
     refresh(state, view, trade);
+    if let Err(e) = menus::info::refresh(state, view.ctx, trade.found, trade.client) {
+        soulshale_plugin::warn!("the shop menu could not be updated: {e}");
+    }
 }
 
 fn tell_owner(state: &Arc<State>, trade: &Trade<'_>, payment: &Payment) {

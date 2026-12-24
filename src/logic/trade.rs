@@ -1,6 +1,6 @@
 //! How much a click trades and what it costs.
 
-use super::money::{self, Cents};
+use super::money::Cents;
 
 /// The side of the player who clicks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,6 +111,7 @@ pub fn plan(offer: &Offer) -> Result<Deal, Limit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::logic::money;
 
     fn offer(side: Side) -> Offer {
         Offer {

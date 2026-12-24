@@ -70,7 +70,7 @@ pub fn tax_account(settings: &Settings) -> Option<String> {
         return None;
     }
     let found = soulshale_plugin::OfflinePlayer::find(name);
-    found.ok().map(|(player, _)| economy::id(player.uuid()))
+    found.ok().map(|(player, _)| economy::id(player.uuid))
 }
 
 /// Why the money did not move, as the key of a message.

@@ -17,8 +17,9 @@ pub const MARK: &str = "soulmarket:trade";
 const LATER: u64 = 5;
 
 /// Saves the player, which the server does together with the chest when items moved. Money paid
-/// out of nothing may be held back by the economy plugin until it saved the player itself; an
-/// earlier save by us would not show that, so it goes first then.
+/// out of nothing may be held back by the economy plugin until the player is saved with its
+/// number on them; a save before it put that number there would lose the money on a crash, so
+/// the economy plugin goes first then.
 pub fn save(
     state: &Arc<State>,
     view: &View<'_>,
@@ -62,53 +63,63 @@ fn saved_mark(player: Uuid) -> Result<Option<i64>> {
     })
 }
 
-/// Takes back the money of a trade whose items were never saved. `false`: not decided yet.
-fn settle(state: &State, trade: &Open) -> bool {
-    let Some(client) = economy::uuid(&trade.client) else {
-        return true;
-    };
-    // While the player is online their file may be older than what they hold.
+/// The money to give back for a trade of the last run; `None`: it cannot be told yet.
+fn decide(trade: &Open) -> Option<Vec<Move>> {
+    let client = economy::uuid(&trade.client)?;
+    // An online player at this point means the plugin was reloaded: the server has the items.
     if matches!(OfflinePlayer::of(client).online(), Ok(Some(_))) {
-        return false;
+        return Some(Vec::new());
     }
-    let mark = match saved_mark(client) {
-        Ok(mark) => mark,
+    match saved_mark(client) {
+        Ok(mark) if journal::committed(trade, mark) => Some(Vec::new()),
+        Ok(_) => Some(journal::undo(trade)),
         Err(e) => {
             soulshale_plugin::warn!("trade {} cannot be checked: {e}", trade.number);
-            return false;
+            None
         }
-    };
-    if journal::committed(trade, mark) {
-        state.store.done(trade.number);
-        return true;
     }
-    if !economy::available() {
-        return false;
-    }
-    for movement in journal::undo(trade) {
-        if let Err(why) = economy::apply(&movement) {
-            soulshale_plugin::error!(
-                "trade {} was not saved and its money cannot be given back ({why:?}): {movement:?}",
-                trade.number
-            );
-            return false;
-        }
-        soulshale_plugin::info!(
-            "trade {} was not saved before the server stopped, its money went back: {movement:?}",
-            trade.number
-        );
-    }
-    state.store.done(trade.number);
-    true
 }
 
-/// Settles the trades the last run left open. What cannot be decided now is tried again when
-/// a player joins.
-pub fn recover(state: &State, open: &[Open]) {
-    for trade in open {
-        if !settle(state, trade) {
-            lock(&state.stuck).insert(trade.number);
-            soulshale_plugin::warn!("trade {} stays open in the journal", trade.number);
+/// Settles the trades the last run left open, once the server has read its players.
+pub fn recover(state: &State) {
+    let open = std::mem::take(&mut *lock(&state.open));
+    for trade in &open {
+        match decide(trade) {
+            Some(moves) if moves.is_empty() => state.store.done(trade.number),
+            Some(moves) => lock(&state.owed).push((trade.number, moves)),
+            None => {}
+        }
+    }
+    give_back(state);
+}
+
+/// Returns the money of trades that did not happen. What the economy cannot do now is tried
+/// again when a player joins.
+pub fn give_back(state: &State) {
+    if !economy::available() {
+        return;
+    }
+    let owed = std::mem::take(&mut *lock(&state.owed));
+    for (number, moves) in owed {
+        let mut returned = 0;
+        for movement in &moves {
+            if let Err(why) = economy::apply(movement) {
+                soulshale_plugin::error!(
+                    "trade {number} was not saved and its money cannot be given back \
+                     ({why:?}): {movement:?}"
+                );
+                break;
+            }
+            returned += 1;
+            soulshale_plugin::info!(
+                "trade {number} was not saved before the server stopped, its money went back: \
+                 {movement:?}"
+            );
+        }
+        if returned == 0 {
+            lock(&state.owed).push((number, moves));
+        } else {
+            state.store.done(number);
         }
     }
 }

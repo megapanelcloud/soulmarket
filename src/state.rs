@@ -1,12 +1,13 @@
 //! What the handlers share. No lock here is held while the server is called.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
-use soulshale_plugin::{Ctx, Uuid, World, WorldHandle};
+use soulshale_plugin::{Ctx, Result, Uuid, World, WorldHandle, registry_entries};
 
 use crate::config::Settings;
+use crate::logic::journal::{Move, Open};
 use crate::menus::info::Session;
 use crate::notices::Batch;
 use crate::storage::Store;
@@ -14,6 +15,8 @@ use crate::world::{Blocks, View};
 
 #[derive(Debug)]
 pub struct State {
+    /// The event `LockBlock` answers: may this player open this block?
+    pub lock_check: u32,
     settings: RwLock<Arc<Settings>>,
     pub store: Arc<Store>,
     pub blocks: Blocks,
@@ -27,8 +30,10 @@ pub struct State {
     pub batches: Mutex<HashMap<u128, Vec<Batch>>>,
     /// When an owner last heard that a shop is empty or full.
     pub warned: Mutex<HashMap<String, Instant>>,
-    /// Trades of the journal that could not be undone yet, by their number.
-    pub stuck: Mutex<HashSet<i64>>,
+    /// Trades the last run left open, until the server has read its players.
+    pub open: Mutex<Vec<Open>>,
+    /// Money to give back, by the number of the trade.
+    pub owed: Mutex<Vec<(i64, Vec<Move>)>>,
 }
 
 pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -36,8 +41,9 @@ pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl State {
-    pub fn new(settings: Settings, store: Arc<Store>) -> State {
+    pub fn new(settings: Settings, store: Arc<Store>, open: Vec<Open>, lock_check: u32) -> State {
         State {
+            lock_check,
             settings: RwLock::new(Arc::new(settings)),
             store,
             blocks: Blocks::default(),
@@ -46,7 +52,8 @@ impl State {
             menus: Mutex::default(),
             batches: Mutex::default(),
             warned: Mutex::default(),
-            stuck: Mutex::default(),
+            open: Mutex::new(open),
+            owed: Mutex::default(),
         }
     }
 
@@ -55,11 +62,29 @@ impl State {
     }
 
     pub fn replace_settings(&self, settings: Settings) {
-        *self.settings.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(settings);
+        *self
+            .settings
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = Arc::new(settings);
+    }
+
+    /// The server knows its items once it has its data, so not before `enable`.
+    pub fn load_item_keys(&self) -> Result<()> {
+        let keys = registry_entries("minecraft:item")?;
+        *self
+            .item_keys
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = Arc::new(keys);
+        Ok(())
     }
 
     pub fn item_keys(&self) -> Arc<Vec<String>> {
-        Arc::clone(&self.item_keys.read().unwrap_or_else(PoisonError::into_inner))
+        Arc::clone(
+            &self
+                .item_keys
+                .read()
+                .unwrap_or_else(PoisonError::into_inner),
+        )
     }
 
     pub fn view<'a>(&'a self, ctx: &'a Ctx<'a>, world: WorldHandle) -> View<'a> {
@@ -117,7 +142,7 @@ pub fn dimension(world: WorldHandle) -> Option<String> {
             // SAFETY: the string is the server's and lives for this call, which copies it.
             #[expect(unsafe_code, reason = "the SDK has no safe reader of this string")]
             let text = unsafe { info.dimension.to_str() };
-            name = Some(text.to_owned());
+            name = text.map(str::to_owned);
         })
         .ok()?;
     name

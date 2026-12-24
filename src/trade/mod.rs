@@ -21,7 +21,7 @@ use crate::state::State;
 use crate::texts::{Tone, tell};
 use crate::world::{Found, View, add};
 
-pub use commit::{MARK, recover};
+pub use commit::{MARK, give_back, recover};
 pub use moves::tax_account;
 
 /// How far a player may be from the sign, also for the menu.
@@ -93,12 +93,7 @@ fn allowed(view: &View<'_>, found: &Found, client: Uuid) -> Result<bool> {
 }
 
 /// Why this player may not trade this side here at all.
-fn barred(
-    settings: &Settings,
-    shop: &Shop,
-    client: Uuid,
-    side: Side,
-) -> Result<Option<Stop>> {
+fn barred(settings: &Settings, shop: &Shop, client: Uuid, side: Side) -> Result<Option<Stop>> {
     if shop.owner_id() == Some(economy::id(client).as_str()) {
         return Ok(Some(Stop("trade.own")));
     }
@@ -110,7 +105,7 @@ fn barred(
         return Ok(Some(Stop("error.permission")));
     }
     if settings.trade.ignore_creative
-        && u32::from(Player::new(client).info()?.game_mode) == abi::game_mode::CREATIVE
+        && Player::new(client).info()?.game_mode == abi::game_mode::CREATIVE
     {
         return Ok(Some(Stop("trade.creative")));
     }

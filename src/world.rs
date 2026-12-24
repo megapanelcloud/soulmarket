@@ -38,6 +38,16 @@ pub fn add(pos: BlockPos, (x, y, z): Offset) -> BlockPos {
     }
 }
 
+/// Whether two positions are the same block.
+pub fn same(a: BlockPos, b: BlockPos) -> bool {
+    (a.x, a.y, a.z) == (b.x, b.y, b.z)
+}
+
+/// Whether a list of positions has one.
+pub fn holds(list: &[BlockPos], pos: BlockPos) -> bool {
+    list.iter().any(|&p| same(p, pos))
+}
+
 /// A shop sign that was found.
 #[derive(Clone, Debug)]
 pub struct Found {
@@ -97,15 +107,19 @@ impl View<'_> {
         for &half in &halves {
             let places = std::iter::once(half).chain(AROUND.map(|o| add(half, o)));
             for place in places {
-                if found.iter().any(|f| f.pos == place) {
+                if found.iter().any(|f| same(f.pos, place)) {
                     continue;
                 }
                 let Some(shop) = self.shop_at(place) else {
                     continue;
                 };
                 let container = shop.shop.container.map(|o| add(place, o));
-                let holds = shop.sign.supports().iter().any(|&o| add(place, o) == pos);
-                if place == pos || holds || container.is_some_and(|c| halves.contains(&c)) {
+                let held = shop
+                    .sign
+                    .supports()
+                    .iter()
+                    .any(|&o| same(add(place, o), pos));
+                if same(place, pos) || held || container.is_some_and(|c| holds(&halves, c)) {
                     found.push(shop);
                 }
             }

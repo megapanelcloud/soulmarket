@@ -88,7 +88,7 @@ impl Store {
             .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
         let last = self
             .last_number
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |last| {
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |last| {
                 Some(journal::next_number(last, now))
             });
         journal::next_number(last.unwrap_or_else(|l| l), now)
@@ -158,7 +158,10 @@ mod tests {
         let (store, open) = Store::open(&folder).unwrap();
         assert!(open.is_empty());
         store.note(&Line::Open(trade.clone())).unwrap();
-        lock(&store.accounts).entry("a".to_owned()).or_default().earned = 5;
+        lock(&store.accounts)
+            .entry("a".to_owned())
+            .or_default()
+            .earned = 5;
         store.save();
         assert!(store.next_number() > 7);
         let (store, open) = Store::open(&folder).unwrap();

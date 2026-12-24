@@ -11,6 +11,8 @@ pub const AUTOFILL: &str = "?";
 /// What a player wrote on a sign that asks for a shop.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Request {
+    /// A price line with `B` or `S`, not only numbers.
+    pub marked: bool,
     /// The first line; empty: the writer.
     pub owner: String,
     /// What one click trades.
@@ -67,6 +69,7 @@ pub fn read(lines: &[&str], max_quantity: u32) -> Option<Result<Request, Problem
         return Some(Err(Problem::Item));
     }
     Some(Ok(Request {
+        marked: prices.marked,
         owner,
         quantity,
         prices: prices.prices,
@@ -222,7 +225,16 @@ mod tests {
             );
         }
         for line in [
-            "", "B", "B -1", "B 1e9", "B NaN", "B 1 : B 2", "1:2:3", "B 1 S 2", "BB 1", "B 1,5",
+            "",
+            "B",
+            "B -1",
+            "B 1e9",
+            "B NaN",
+            "B 1 : B 2",
+            "1:2:3",
+            "B 1 S 2",
+            "BB 1",
+            "B 1,5",
         ] {
             assert_eq!(price_line(line), None, "{line}");
         }
@@ -234,6 +246,7 @@ mod tests {
         assert_eq!(
             got,
             Some(Ok(Request {
+                marked: true,
                 owner: String::new(),
                 quantity: 64,
                 prices: prices(Some(1000), Some(500)),
@@ -259,7 +272,10 @@ mod tests {
     fn a_sign_meant_as_a_shop_names_its_problem() {
         let problem = |lines: [&str; 4]| read(&lines, 3456).and_then(Result::err);
         assert_eq!(problem(["", "0", "B 1", "Stone"]), Some(Problem::Quantity));
-        assert_eq!(problem(["", "9999", "B 1", "Stone"]), Some(Problem::Quantity));
+        assert_eq!(
+            problem(["", "9999", "B 1", "Stone"]),
+            Some(Problem::Quantity)
+        );
         assert_eq!(problem(["", "-1", "B 1", "Stone"]), Some(Problem::Quantity));
         assert_eq!(problem(["", "1", "B -1", "Stone"]), Some(Problem::Price));
         assert_eq!(problem(["", "1", "B 1.999", "Stone"]), Some(Problem::Price));
@@ -277,7 +293,10 @@ mod tests {
     fn price_text_fits_a_line() {
         assert_eq!(price_text(prices(Some(1000), Some(500))), "B 10 : S 5");
         assert_eq!(price_text(prices(Some(0), None)), "B free");
-        assert_eq!(price_text(prices(Some(123_450), Some(100_000))), "B1234.50:S1000");
+        assert_eq!(
+            price_text(prices(Some(123_450), Some(100_000))),
+            "B1234.50:S1000"
+        );
         assert!(same_name("Admin Shop", "adminshop"));
         assert!(!same_name("Admin Shop", "Admin"));
     }

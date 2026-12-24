@@ -76,9 +76,10 @@ pub fn trade(state: &Arc<State>, owner: Uuid, deal: Batch) {
         let mut batches = lock(&state.batches);
         let waiting = batches.entry(owner.to_u128()).or_default();
         let first = waiting.is_empty();
-        match waiting.iter_mut().find(|b| {
-            b.customer == deal.customer && b.side == deal.side && b.item == deal.item
-        }) {
+        match waiting
+            .iter_mut()
+            .find(|b| b.customer == deal.customer && b.side == deal.side && b.item == deal.item)
+        {
             Some(same) => {
                 same.amount = same.amount.saturating_add(deal.amount);
                 same.cents = same.cents.saturating_add(deal.cents);

@@ -14,6 +14,16 @@ pub enum Owner {
     Player { id: String, name: String },
 }
 
+impl Owner {
+    /// The owning player; `None` for an admin shop.
+    pub fn id(&self) -> Option<&str> {
+        match self {
+            Owner::Admin => None,
+            Owner::Player { id, .. } => Some(id),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Shop {
     pub owner: Owner,
@@ -45,10 +55,7 @@ impl Shop {
     }
 
     pub fn owner_id(&self) -> Option<&str> {
-        match &self.owner {
-            Owner::Admin => None,
-            Owner::Player { id, .. } => Some(id),
-        }
+        self.owner.id()
     }
 
     pub fn encode(&self) -> Result<String, serde_json::Error> {

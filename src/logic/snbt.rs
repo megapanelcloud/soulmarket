@@ -10,7 +10,10 @@ pub fn plain_text(snbt: &str) -> String {
     let mut rest = snbt;
     while let Some(at) = rest.find("text") {
         let after = rest.get(at + 4..).unwrap_or_default();
-        let after = after.strip_prefix(['"', '\'']).unwrap_or(after).trim_start();
+        let after = after
+            .strip_prefix(['"', '\''])
+            .unwrap_or(after)
+            .trim_start();
         rest = after;
         if let Some(value) = after.strip_prefix(':')
             && let Some((text, left)) = quoted(value.trim_start())
@@ -26,7 +29,10 @@ pub fn plain_text(snbt: &str) -> String {
 pub fn translate_key(snbt: &str) -> Option<String> {
     let at = snbt.find("translate")?;
     let after = snbt.get(at + "translate".len()..)?;
-    let after = after.strip_prefix(['"', '\'']).unwrap_or(after).trim_start();
+    let after = after
+        .strip_prefix(['"', '\''])
+        .unwrap_or(after)
+        .trim_start();
     Some(quoted(after.strip_prefix(':')?.trim_start())?.0)
 }
 

@@ -39,10 +39,9 @@ pub fn create(view: &View<'_>, sign: BlockPos, shop: &Shop, item: &Item) -> Resu
     let kind = Key::of("minecraft:item_display")?;
     let world = view.ctx.world(view.world);
     let entity = world.spawn(kind, at, 0.0, 0.0, &nbt)?;
-    view.ctx.entity(entity).put_data(
-        SIGN_DATA,
-        format!("{} {} {}", sign.x, sign.y, sign.z),
-    )?;
+    view.ctx
+        .entity(entity)
+        .put_data(SIGN_DATA, format!("{} {} {}", sign.x, sign.y, sign.z))?;
     Ok(Some(format!("{:032x}", entity.to_u128())))
 }
 
@@ -65,11 +64,7 @@ pub fn check(view: &View<'_>, entity: Uuid) -> Result<()> {
         return view.ctx.entity(entity).remove();
     };
     let pos = BlockPos { x, y, z };
-    if !view
-        .ctx
-        .world(view.world)
-        .is_chunk_loaded(x >> 4, z >> 4)?
-    {
+    if !view.ctx.world(view.world).is_chunk_loaded(x >> 4, z >> 4)? {
         return Ok(());
     }
     let ours = format!("{:032x}", entity.to_u128());

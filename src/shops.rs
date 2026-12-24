@@ -1,8 +1,6 @@
 //! A shop's sign: its data, its text and its place in the owner's list.
 
-use soulshale_plugin::{
-    BlockPos, Component, DataHolder, Result, SignSide, Text, WorldHandle,
-};
+use soulshale_plugin::{BlockPos, Component, DataHolder, Result, SignSide, Text, WorldHandle};
 
 use crate::config::Settings;
 use crate::display;
@@ -53,7 +51,10 @@ fn price_line(settings: &Settings, shop: &Shop) -> Component {
 /// The four lines of a shop. `empty`: the chest has nothing to sell.
 fn lines(settings: &Settings, shop: &Shop, item: Option<&Item>, empty: bool) -> [Text; 4] {
     let colors = &settings.colors;
-    let owner: String = owner_name(settings, shop).chars().take(LINE_WIDTH).collect();
+    let owner: String = owner_name(settings, shop)
+        .chars()
+        .take(LINE_WIDTH)
+        .collect();
     let amount = if empty {
         colored(
             texts::local(settings, "sign.empty", &[&shop.quantity.to_string()]),
@@ -112,8 +113,7 @@ fn is_empty(view: &View<'_>, pos: BlockPos, shop: &Shop, item: &Item) -> bool {
         return false;
     };
     let at = crate::world::add(pos, offset);
-    crate::inventory::Contents::block(view.ctx, view.world, at)
-        .is_ok_and(|c| c.count(item) == 0)
+    crate::inventory::Contents::block(view.ctx, view.world, at).is_ok_and(|c| c.count(item) == 0)
 }
 
 fn shop_place(world: WorldHandle, pos: BlockPos) -> Option<String> {
@@ -157,6 +157,12 @@ pub fn gone(state: &State, view: &View<'_>, pos: BlockPos, shop: &Shop, by_owner
     if economy::apply(&movement).is_ok() {
         let settings = state.settings();
         let amount = texts::value(&settings, economy::format(refund));
-        texts::tell(&settings, account, texts::Tone::Good, "shop.refunded", [amount]);
+        texts::tell(
+            &settings,
+            account,
+            texts::Tone::Good,
+            "shop.refunded",
+            [amount],
+        );
     }
 }

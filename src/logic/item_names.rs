@@ -24,7 +24,11 @@ pub fn fit(name: &str, width: usize) -> String {
         words.iter().map(Vec::len).sum::<usize>() + words.len().saturating_sub(1)
     };
     while length(&words) > width {
-        let Some(longest) = words.iter_mut().max_by_key(|w| w.len()).filter(|w| w.len() > 3) else {
+        let Some(longest) = words
+            .iter_mut()
+            .max_by_key(|w| w.len())
+            .filter(|w| w.len() > 3)
+        else {
             break;
         };
         longest.pop();
@@ -61,7 +65,11 @@ pub fn find<'a>(query: &str, keys: &'a [String]) -> Found<'a> {
         let names: Vec<&str> = path(key).split('_').collect();
         names.len() == words.len() && names.iter().zip(&words).all(|(n, w)| n.starts_with(w))
     };
-    let mut found: Vec<&str> = keys.iter().map(String::as_str).filter(|k| fits(k)).collect();
+    let mut found: Vec<&str> = keys
+        .iter()
+        .map(String::as_str)
+        .filter(|k| fits(k))
+        .collect();
     match found.len() {
         0 => Found::None,
         1 => found.pop().map_or(Found::None, Found::One),
@@ -92,8 +100,18 @@ mod tests {
     #[test]
     fn names_are_found_in_many_spellings() {
         let keys = keys();
-        for query in ["Iron Ingot", "iron_ingot", "IronIngot", "minecraft:iron_ingot", "ir ing"] {
-            assert_eq!(find(query, &keys), Found::One("minecraft:iron_ingot"), "{query}");
+        for query in [
+            "Iron Ingot",
+            "iron_ingot",
+            "IronIngot",
+            "minecraft:iron_ingot",
+            "ir ing",
+        ] {
+            assert_eq!(
+                find(query, &keys),
+                Found::One("minecraft:iron_ingot"),
+                "{query}"
+            );
         }
         assert_eq!(find("Stone", &keys), Found::One("minecraft:stone"));
         assert_eq!(
@@ -101,14 +119,8 @@ mod tests {
             Found::None,
             "one word does not name two"
         );
-        assert_eq!(
-            find("i n", &keys),
-            Found::One("minecraft:iron_nugget")
-        );
-        assert_eq!(
-            find("Ir", &keys),
-            Found::None
-        );
+        assert_eq!(find("i n", &keys), Found::One("minecraft:iron_nugget"));
+        assert_eq!(find("Ir", &keys), Found::None);
         assert!(matches!(find("iron i", &keys), Found::One(_)));
         assert!(matches!(find("i i", &keys), Found::One(_)));
         assert_eq!(find("", &keys), Found::None);

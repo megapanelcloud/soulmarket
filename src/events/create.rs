@@ -1,0 +1,235 @@
+//! A new shop: who owns it, what it trades and whether all of that is allowed.
+
+mod checks;
+mod product;
+
+pub use checks::shop_limit;
+
+use std::sync::Arc;
+
+use soulshale_plugin::{
+    BlockPos, Ctx, Owner as TaskOwner, Player, Result, Uuid, WorldHandle, scheduler,
+};
+
+use crate::display;
+use crate::economy;
+use crate::item::Item;
+use crate::logic::chest::Offset;
+use crate::logic::shop::{Owner, Shop};
+use crate::logic::sign::Request;
+use crate::shops;
+use crate::state::State;
+use crate::texts::{Tone, tell, value};
+use crate::world::View;
+
+/// Why there is no shop: the key of a message and what fills it.
+pub struct Refusal(&'static str, Vec<String>);
+
+impl Refusal {
+    fn new(key: &'static str) -> Refusal {
+        Refusal(key, Vec::new())
+    }
+
+    fn with(key: &'static str, arg: impl Into<String>) -> Refusal {
+        Refusal(key, vec![arg.into()])
+    }
+}
+
+type Check<T> = Result<std::result::Result<T, Refusal>>;
+
+/// Returns early from a `Check` with the refusal or the value.
+macro_rules! passed {
+    ($check:expr) => {
+        match $check? {
+            Ok(value) => value,
+            Err(refusal) => return Ok(Err(refusal)),
+        }
+    };
+}
+
+fn refuse(state: &State, player: Uuid, refusal: Refusal) {
+    let settings = state.settings();
+    let args = refusal.1.into_iter().map(|a| value(&settings, a));
+    tell(
+        &settings,
+        player,
+        Tone::Bad,
+        refusal.0,
+        args.collect::<Vec<_>>(),
+    );
+}
+
+pub fn create(
+    state: &Arc<State>,
+    ctx: &Ctx<'_>,
+    world: WorldHandle,
+    pos: BlockPos,
+    player: Uuid,
+    request: &Request,
+) -> Result<()> {
+    let view = state.view(ctx, world);
+    if view.block(pos).sign.is_none() || view.shop_at(pos).is_some() {
+        return Ok(());
+    }
+    match plan(state, &view, pos, player, request) {
+        Ok(Ok(Some((shop, item)))) => open(state, &view, pos, player, shop, item),
+        Ok(Ok(None)) => Ok(()),
+        Ok(Err(refusal)) => {
+            refuse(state, player, refusal);
+            Ok(())
+        }
+        Err(e) => {
+            refuse(state, player, Refusal::new("create.failed"));
+            Err(e)
+        }
+    }
+}
+
+type Planned = Option<(Shop, Option<Item>)>;
+
+/// The shop the sign asks for; `None` when the sign is not meant as one.
+fn plan(
+    state: &State,
+    view: &View<'_>,
+    pos: BlockPos,
+    player: Uuid,
+    request: &Request,
+) -> Check<Planned> {
+    let settings = state.settings();
+    let Some(sign) = view.block(pos).sign else {
+        return Ok(Ok(None));
+    };
+    let container: Option<Offset> =
+        view.find_container(pos, sign, |key| settings.is_container(key));
+    // Bare numbers without a chest are somebody's list.
+    if !request.marked && container.is_none() {
+        return Ok(Ok(None));
+    }
+    let owner = passed!(checks::owner(&settings, player, &request.owner));
+    passed!(checks::permissions_and_prices(&settings, player, request));
+    if let Some(offset) = container {
+        passed!(checks::access(state, view, pos, offset, player, &owner));
+    } else if owner != Owner::Admin {
+        return Ok(Err(Refusal::new("create.no_chest")));
+    }
+    passed!(checks::limit(state, view, player, &owner));
+    let item = passed!(product::item(state, view, pos, container, &request.item));
+    let shop = Shop {
+        owner,
+        quantity: request.quantity,
+        buy: request.prices.buy,
+        sell: request.prices.sell,
+        item: item.as_ref().map(Item::snbt).transpose()?,
+        container,
+        fee: 0,
+        display: None,
+    };
+    Ok(Ok(Some((shop, item))))
+}
+
+/// Takes the fee and writes the shop on its sign.
+fn open(
+    state: &State,
+    view: &View<'_>,
+    pos: BlockPos,
+    player: Uuid,
+    mut shop: Shop,
+    item: Option<Item>,
+) -> Result<()> {
+    let settings = state.settings();
+    match checks::take_fee(&settings, player, &shop.owner) {
+        Ok(fee) => shop.fee = fee,
+        Err(cost) => {
+            let refusal = Refusal::with("create.no_money", economy::format(cost));
+            refuse(state, player, refusal);
+            return Ok(());
+        }
+    }
+    show_item(state, view, pos, &mut shop, item.as_ref());
+    shops::save(view, pos, &shop)?;
+    shops::write_sign(state, view, pos, &shop, item.as_ref())?;
+    shops::register(state, view.world, pos, &shop);
+    announce(state, player, &shop, item.as_ref());
+    Ok(())
+}
+
+fn show_item(state: &State, view: &View<'_>, pos: BlockPos, shop: &mut Shop, item: Option<&Item>) {
+    let Some(item) = item.filter(|_| state.settings().shops.display_item) else {
+        return;
+    };
+    match display::create(view, pos, shop, item) {
+        Ok(entity) => shop.display = entity,
+        Err(e) => soulshale_plugin::warn!("the item of a shop cannot be shown: {e}"),
+    }
+}
+
+/// Says that the shop is open and how it is used.
+fn announce(state: &State, player: Uuid, shop: &Shop, item: Option<&Item>) {
+    let settings = state.settings();
+    if shop.fee > 0 {
+        let fee = value(&settings, economy::format(shop.fee));
+        tell(&settings, player, Tone::Plain, "create.fee", [fee]);
+    }
+    let Some(item) = item else {
+        tell(&settings, player, Tone::Accent, "create.pick_item", []);
+        return;
+    };
+    let quantity = value(&settings, shop.quantity.to_string());
+    tell(
+        &settings,
+        player,
+        Tone::Good,
+        "create.done",
+        [quantity, item.component()],
+    );
+    let hint = match (shop.buy.is_some(), shop.sell.is_some()) {
+        (true, true) => "create.hint_both",
+        (true, false) => "create.hint_buy",
+        _ => "create.hint_sell",
+    };
+    let right_left = if settings.trade.reverse_buttons {
+        ["left", "right"]
+    } else {
+        ["right", "left"]
+    };
+    let buttons = right_left.map(|b| {
+        value(
+            &settings,
+            crate::texts::local(&settings, &format!("button.{b}"), &[]),
+        )
+    });
+    tell(&settings, player, Tone::Plain, hint, buttons);
+}
+
+/// The item an owner picked for a shop that had none.
+pub fn set_item_later(
+    state: &Arc<State>,
+    world: WorldHandle,
+    pos: BlockPos,
+    player: Uuid,
+    data: String,
+) -> Result<()> {
+    let state = Arc::clone(state);
+    scheduler::run_on(TaskOwner::of_block(world, pos), 0, move |ctx| {
+        let view = state.view(ctx, world);
+        let Some(found) = view.shop_at(pos).filter(|f| f.shop.item.is_none()) else {
+            return Ok(());
+        };
+        if !Player::new(player).name().is_ok_and(|n| !n.is_empty()) {
+            return Ok(());
+        }
+        let item = Item::parse(&data)?;
+        if state.settings().shops.blocked_items.contains(&item.key) {
+            refuse(&state, player, Refusal::new("create.blocked_item"));
+            return Ok(());
+        }
+        let mut shop = found.shop;
+        shop.item = Some(item.snbt()?);
+        show_item(&state, &view, pos, &mut shop, Some(&item));
+        shops::save(&view, pos, &shop)?;
+        shops::write_sign(&state, &view, pos, &shop, Some(&item))?;
+        announce(&state, player, &Shop { fee: 0, ..shop }, Some(&item));
+        Ok(())
+    })?;
+    Ok(())
+}

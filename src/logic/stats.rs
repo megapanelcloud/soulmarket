@@ -137,7 +137,10 @@ mod tests {
     #[test]
     fn places_round_trip() {
         let text = place("minecraft:the_nether", 1, -64, 3);
-        assert_eq!(parse_place(&text), Some(("minecraft:the_nether", 1, -64, 3)));
+        assert_eq!(
+            parse_place(&text),
+            Some(("minecraft:the_nether", 1, -64, 3))
+        );
         assert_eq!(parse_place("x 1 2"), None);
     }
 
