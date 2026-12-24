@@ -7,7 +7,7 @@
   "soulmarket.shop.lost_chest_other": "Der Shop von %s hat seine Kiste verloren.",
   "soulmarket.shop.reconnected": "Dein Shop hat wieder eine Kiste.",
   "soulmarket.shop.removed_other": "Du hast den Shop von %s entfernt.",
-  "soulmarket.shop.refund_later": "Dein Konto kann die %s der Gebühr gerade nicht aufnehmen. Du bekommst sie später.",
+  "soulmarket.shop.refund_later": "Die %s Anlegegebühr können gerade nicht zurückgezahlt werden. Du bekommst sie später.",
   "soulmarket.shop.refunded": "Du hast %s der Gebühr zurückbekommen.",
   "soulmarket.error.permission": "Das darfst du hier nicht.",
   "soulmarket.error.no_economy": "Es läuft kein Economy-Plugin, darum kann nichts bezahlt werden. Bitte den Serverbetreiber, eines zu installieren, zum Beispiel SoulBasics.",
