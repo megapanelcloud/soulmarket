@@ -84,6 +84,9 @@ impl ConcurrentPlugin for SoulMarket {
     }
 
     fn disable(&self, _ctx: &Ctx<'_>) -> Result<()> {
+        // Puts what the journal could not take before into the file, such as a fee still due. It
+        // fails at once when the file still cannot be written, which the store has said.
+        let _ = self.0.store.writable();
         self.0.store.save();
         Ok(())
     }

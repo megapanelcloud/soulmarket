@@ -167,9 +167,13 @@ Containers, limits, taxes, fees, what sneaking does, colors, sounds and more: se
   is left to the economy plugin: SoulBasics saves it together with the player. An economy plugin that writes
   such payments at once can, if the server is killed within a quarter of a second after the sale, leave the
   player with the money and the items.
-- While the server cannot write the data folder of SoulMarket (a full disk, wrong file rights), shops
-  stay protected, but nothing is traded and no shop is made. Trading starts again by itself once it can
-  be written.
+- While the trade journal cannot be written (a full disk, or wrong file rights when the server starts),
+  shops stay protected, but nothing is traded and no shop is made. Trading starts again by itself once it
+  can be written.
+- A data folder that turns read-only while the server runs does not pause trading: the open journal still
+  takes its lines, so money stays safe. `accounts.json` is not updated and the log shows an error at each
+  change. Shops made then are missing from their owner's list after a restart: removing them pays no fee
+  back, and they do not count towards the limit.
 - Money that is due, from a trade that did not happen, is taken off the journal before it is paid. A
   server killed within that instant does not pay it again; it is then missing.
 - Two settings open a way to take from shops, so both are off: with `protection.hoppers-take = true`

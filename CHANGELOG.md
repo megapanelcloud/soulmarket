@@ -10,8 +10,10 @@ Update from 0.1.2 by replacing the package; shops and `config.toml` stay.
 
 ### Changed
 
-- While the data folder cannot be written, SoulMarket still loads and protects shops; trading and new
-  shops are paused with a message until it can be written.
+- While the trade journal cannot be written (a full disk, or a data folder without write rights at the
+  start), SoulMarket still loads and protects shops; trading and new shops are paused with a message until
+  it can be written. A folder that turns read-only while the server runs does not pause trading: see
+  "Good to know" in the README.
 - Saved player data that cannot be read is looked at less and less often, up to once a minute.
 
 ### Fixed
@@ -19,6 +21,8 @@ Update from 0.1.2 by replacing the package; shops and `config.toml` stay.
 - A refund could be paid again after every restart while the trade journal could not be written.
 - Money of a trade that did not happen, and that could not be paid back at once, stays due until it is
   paid.
+- A fee still to be paid back, which could not be noted in the journal, is written there when the server
+  stops.
 - The message and README for a locked chest under LockBlock's `connect-containers`, and the README on
   locks of a group.
 
