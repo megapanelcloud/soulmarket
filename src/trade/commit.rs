@@ -103,7 +103,7 @@ fn settle(state: &Arc<State>, open: &[Open], at_start: bool) {
     give_back(state);
 }
 
-/// Whether the journal takes writes; without it nothing is traded and no shop is made. Once it
+/// Whether the journal and the accounts take writes; without them nothing is traded and no shop is made. Once it
 /// does again, what waited for that is done.
 pub fn ready(state: &Arc<State>) -> bool {
     if let Some(open) = state.store.read_files() {
@@ -117,7 +117,7 @@ pub fn ready(state: &Arc<State>) -> bool {
         state.store.save();
         give_back(state);
     }
-    true
+    state.store.accounts_writable()
 }
 
 /// Money to give back: in the journal from now on, and paid by [`give_back`].

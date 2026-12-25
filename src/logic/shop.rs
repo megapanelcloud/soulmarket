@@ -24,6 +24,23 @@ impl Owner {
     }
 }
 
+/// A sign keeps its data as one text of NBT, which holds 65,535 bytes: a longer one is saved
+/// empty, and the shop is gone after the next start.
+const MAX_DATA: usize = 65_535;
+/// Room for what is added after the item is chosen: the shown item, the fee and its account.
+const ADDED_LATER: usize = 200;
+
+/// The bytes a text takes in NBT, which writes Java's modified UTF-8.
+fn nbt_len(text: &str) -> usize {
+    text.chars()
+        .map(|c| match c {
+            '\0' => 2,
+            c if c.len_utf8() == 4 => 6,
+            c => c.len_utf8(),
+        })
+        .sum()
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Shop {
     pub owner: Owner,
@@ -63,6 +80,12 @@ impl Shop {
 
     pub fn encode(&self) -> Result<String, serde_json::Error> {
         serde_json::to_string(self)
+    }
+
+    /// Whether the data of the shop, its item included, can be kept on a sign.
+    pub fn fits_sign(&self) -> bool {
+        self.encode()
+            .is_ok_and(|text| nbt_len(&text) <= MAX_DATA - ADDED_LATER)
     }
 
     /// The shop of a sign's data; `None` for data that is broken or out of range, which then
@@ -106,6 +129,22 @@ mod tests {
     fn data_round_trips() {
         let text = shop().encode().unwrap();
         assert_eq!(Shop::decode(&text, 3456), Some(shop()));
+    }
+
+    #[test]
+    fn an_item_too_large_for_a_sign_is_noticed() {
+        let with = |item: String| Shop {
+            item: Some(item),
+            ..shop()
+        };
+        assert!(shop().fits_sign());
+        assert!(with("a".repeat(60_000)).fits_sign());
+        assert!(!with("a".repeat(65_400)).fits_sign());
+        // Six bytes each in NBT, four in Rust.
+        assert!(with("\u{1F600}".repeat(10_000)).fits_sign());
+        assert!(!with("\u{1F600}".repeat(11_000)).fits_sign());
+        // Quotes are escaped in the data and take two.
+        assert!(!with("\"".repeat(33_000)).fits_sign());
     }
 
     #[test]

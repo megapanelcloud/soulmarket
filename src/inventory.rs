@@ -52,6 +52,14 @@ impl Contents {
         Ok(Contents { holder, stacks })
     }
 
+    /// The same holder, read again.
+    pub fn reread(&self, ctx: &Ctx<'_>) -> Result<Contents> {
+        match self.holder.kind {
+            holder::BLOCK => Contents::block(ctx, self.holder.world, self.holder.pos),
+            _ => Contents::read(ctx, self.holder, PLAYER_SLOTS),
+        }
+    }
+
     /// The first stack, for a sign that asks what the chest holds.
     pub fn first(&self) -> Option<&ItemStack> {
         self.stacks.iter().find(|s| !s.is_empty())

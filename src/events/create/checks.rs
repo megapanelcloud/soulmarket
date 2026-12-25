@@ -4,7 +4,7 @@ use soulshale_plugin::{BlockPos, OfflinePlayer, Player, Uuid};
 
 use super::{Check, Refusal};
 use crate::config::Settings;
-use crate::economy;
+use crate::economy::{self, Failure};
 use crate::logic::chest::Offset;
 use crate::logic::journal::Move;
 use crate::logic::money::{self, Cents};
@@ -163,7 +163,7 @@ pub fn take_fee(
     settings: &Settings,
     player: Uuid,
     owner: &Owner,
-) -> Result<(Cents, Option<String>), Cents> {
+) -> Result<(Cents, Option<String>), (Cents, Failure)> {
     let fee = money::from_f64(money::to_f64(settings.creation_fee()));
     if fee <= 0 || *owner == Owner::Admin || node::has(player, node::NOFEE) {
         return Ok((0, None));
@@ -175,6 +175,6 @@ pub fn take_fee(
     };
     match economy::apply(&movement) {
         Ok(()) => Ok((fee, movement.to)),
-        Err(_) => Err(fee),
+        Err(why) => Err((fee, why)),
     }
 }

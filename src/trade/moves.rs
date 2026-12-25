@@ -1,6 +1,7 @@
 //! Money, the journal and the items of a trade, in the order that a crash cannot break.
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use soulshale_plugin::{DataHolder, Result};
 
@@ -20,6 +21,8 @@ use crate::world::View;
 pub struct Payment {
     pub moves: Vec<Move>,
     pub tax: Cents,
+    /// Which of the moves takes the tax.
+    tax_at: Option<usize>,
 }
 
 /// Who pays whom. The receiver's share is smaller by the tax, which goes to the account of the
@@ -52,15 +55,16 @@ fn payment(settings: &Settings, trade: &Trade<'_>) -> Payment {
     };
     let mut moves = Vec::new();
     let net = trade.total - tax;
-    if payer.is_some() || payee.is_some() {
+    if net > 0 && (payer.is_some() || payee.is_some()) {
         moves.push(movement(&payer, &payee, net));
     }
+    let mut tax_at = None;
     // The tax is the payer's money too; from nobody, only a collector gets it.
     if tax > 0 && (payer.is_some() || collector.is_some()) {
+        tax_at = Some(moves.len());
         moves.push(movement(&payer, &collector, tax));
     }
-    moves.retain(|m| m.cents > 0 && (m.from.is_some() || m.to.is_some()));
-    Payment { moves, tax }
+    Payment { moves, tax, tax_at }
 }
 
 /// The account that receives taxes and fees.
@@ -99,6 +103,18 @@ fn refusal(side: Side, at: usize, why: Failure) -> &'static str {
     }
 }
 
+/// The tax account may hold no more: not the shop's fault, and only the operator can help. The
+/// log says it once.
+pub fn tax_account_full(state: &State) -> &'static str {
+    if !state.told_tax_full.swap(true, Ordering::SeqCst) {
+        soulshale_plugin::warn!(
+            "tax.account cannot receive more money: taxed trades and fees fail until it can. \
+             Take money from that account or set another one."
+        );
+    }
+    "trade.tax_full"
+}
+
 /// Takes back the money `moved` for a trade that did not happen; `false` when some of it is
 /// still to come.
 fn roll_back(state: &State, note: &Open, moved: &[Move]) -> bool {
@@ -119,16 +135,41 @@ fn roll_back(state: &State, note: &Open, moved: &[Move]) -> bool {
         .any(|due| due.number == note.number)
 }
 
+/// Moves the items, as the inventories are now: paying calls the economy plugin, during which
+/// another plugin may have given or taken some. `false`: they no longer allow the trade, and
+/// nothing was written.
+fn move_items(view: &View<'_>, trade: &mut Trade<'_>, number: i64) -> Result<bool> {
+    let ctx = view.ctx;
+    trade.bag = trade.bag.reread(ctx)?;
+    if let Some(chest) = &mut trade.chest {
+        *chest = chest.reread(ctx)?;
+    }
+    let Some((chest_changes, bag_changes)) = changes(trade) else {
+        return Ok(false);
+    };
+    let write = || -> Result<()> {
+        if let (Some(chest), Some(changes)) = (&trade.chest, &chest_changes) {
+            chest.write(ctx, &trade.item, changes)?;
+        }
+        trade.bag.write(ctx, &trade.item, &bag_changes)?;
+        ctx.entity(trade.client).put_data(MARK, number)
+    };
+    if let Err(e) = write() {
+        trade.bag.restore(ctx, &bag_changes);
+        if let (Some(chest), Some(changes)) = (&trade.chest, &chest_changes) {
+            chest.restore(ctx, changes);
+        }
+        return Err(e);
+    }
+    Ok(true)
+}
+
 pub(super) fn carry_out(
     state: &Arc<State>,
     view: &View<'_>,
     settings: &Settings,
-    trade: Trade<'_>,
+    mut trade: Trade<'_>,
 ) -> Result<()> {
-    let Some((chest_changes, bag_changes)) = changes(&trade) else {
-        tell(settings, trade.client, Tone::Bad, "trade.failed", []);
-        return Ok(());
-    };
     let payment = payment(settings, &trade);
     let number = state.store.next_number();
     let mut note = Open {
@@ -150,7 +191,11 @@ pub(super) fn carry_out(
     }
     if let Err((at, why)) = economy::apply_all(&payment.moves) {
         let back = roll_back(state, &note, payment.moves.get(..at).unwrap_or_default());
-        let key = refusal(trade.side, at, why);
+        let key = if why == Failure::Full && payment.tax_at == Some(at) {
+            tax_account_full(state)
+        } else {
+            refusal(trade.side, at, why)
+        };
         feedback::refused(state, view, settings, trade.found, trade.client, key);
         if !back {
             tell(settings, trade.client, Tone::Bad, "trade.refund_later", []);
@@ -158,26 +203,15 @@ pub(super) fn carry_out(
         return Ok(());
     }
     state.store.record(Line::Paid(number));
-    let ctx = view.ctx;
-    let write = || -> Result<()> {
-        if let (Some(chest), Some(changes)) = (&trade.chest, &chest_changes) {
-            chest.write(ctx, &trade.item, changes)?;
-        }
-        trade.bag.write(ctx, &trade.item, &bag_changes)?;
-        ctx.entity(trade.client).put_data(MARK, number)
-    };
-    if let Err(e) = write() {
-        trade.bag.restore(ctx, &bag_changes);
-        if let (Some(chest), Some(changes)) = (&trade.chest, &chest_changes) {
-            chest.restore(ctx, changes);
-        }
+    let moved = move_items(view, &mut trade, number);
+    if !matches!(moved, Ok(true)) {
         let key = if roll_back(state, &note, &payment.moves) {
             "trade.failed"
         } else {
             "trade.refund_later"
         };
         tell(settings, trade.client, Tone::Bad, key, []);
-        return Err(e);
+        return moved.map(drop);
     }
     commit::save(state, view, trade.client, number, &payment.moves)?;
     feedback::done(state, view, settings, &trade, &payment);

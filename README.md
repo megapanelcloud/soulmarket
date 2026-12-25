@@ -14,6 +14,12 @@ contributors, and keeps its way of writing signs.
 > [!TIP]
 > **Need a Minecraft server?** Host your Soulshale server at [MegaPanel](https://megapanel.cloud/): free Soulshale package, plugins, console and backups in one panel.
 
+> [!WARNING]
+> **Protect your chests.** Anyone who may use a chest can make a shop on it. On a chest that no plugin
+> protects, that shop locks the chest's owner out and counts its contents as the new shop owner's. Run a
+> protection plugin, for example [LockBlock](https://github.com/megapanelcloud/lockblock), and have
+> players lock their chests.
+
 > [!IMPORTANT]
 > Shops with prices need an **economy plugin**, for example
 > [SoulBasics](https://github.com/megapanelcloud/soulbasics). Without one, SoulMarket says so and only free shops work.
@@ -42,7 +48,7 @@ contributors, and keeps its way of writing signs.
 3. Restart the server. `plugins/soulmarket/config.toml` appears with every setting explained.
 
 Needs Soulshale 0.1.0-beta.39 (Minecraft 26.4.1) or later. The package holds the library for Linux
-x86_64; build it yourself with `cargo build --release` for other platforms.
+x86_64 (glibc 2.28 or later); build it yourself with `cargo build --release` for other platforms.
 
 ## Make a shop
 
@@ -132,7 +138,7 @@ uses the server's placeholder service:
 | `%soulmarket_earned%` | money earned through shops | `287.51` |
 | `%soulmarket_spent%` | money spent through own shops | `75.00` |
 | `%soulmarket_notifications%` | shop messages | `on`, `off` |
-| `%soulmarket_version%` | the plugin's version | `0.1.3` |
+| `%soulmarket_version%` | the plugin's version | `0.1.4` |
 
 ## Settings
 
@@ -170,10 +176,12 @@ Containers, limits, taxes, fees, what sneaking does, colors, sounds and more: se
 - While the trade journal cannot be written (a full disk, or wrong file rights when the server starts),
   shops stay protected, but nothing is traded and no shop is made. Trading starts again by itself once it
   can be written.
-- A data folder that turns read-only while the server runs does not pause trading: the open journal still
-  takes its lines, so money stays safe. `accounts.json` is not updated and the log shows an error at each
-  change. Shops made then are missing from their owner's list after a restart: removing them pays no fee
-  back, and they do not count towards the limit.
+- A data folder that turns read-only while the server runs: trading and new shops pause as soon as
+  `accounts.json` cannot be written, and go on once it can. A shop made just before is missing from its
+  owner's list if the server stops before that: removing it pays no fee back, and it does not count
+  towards the limit.
+- An item with very much data, such as a full book or a shulker box of books, cannot be traded: a sign
+  cannot keep it. SoulMarket says so when the shop is made or the item is chosen.
 - Money that is due, from a trade that did not happen, is taken off the journal before it is paid. A
   server killed within that instant does not pay it again; it is then missing.
 - Two settings open a way to take from shops, so both are off: with `protection.hoppers-take = true`

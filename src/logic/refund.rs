@@ -12,33 +12,43 @@ pub enum Stopped<E> {
     Refused { why: E, reopened: bool },
 }
 
-/// Pays the moves of `due` one by one and takes the paid ones out of it. What is left in it is
-/// still to be paid.
+/// Pays the moves of `due` one by one and takes the paid ones out of it. A refused one stays in
+/// it and the others are still paid. What is left in it is still to be paid.
 pub fn pay<E>(
     due: &mut Open,
     mut note: impl FnMut(Line) -> bool,
     mut apply: impl FnMut(&Move) -> Result<(), E>,
 ) -> (Vec<Move>, Option<Stopped<E>>) {
     let mut paid = Vec::new();
-    while let Some((first, rest)) = due.moves.split_first() {
-        let first = first.clone();
-        let without = if rest.is_empty() {
+    let mut refused = None;
+    let mut at = 0;
+    while let Some(movement) = due.moves.get(at).cloned() {
+        let mut rest = due.clone();
+        rest.moves.remove(at);
+        let without = if rest.moves.is_empty() {
             Line::Done(due.number)
         } else {
-            Line::Open(Open {
-                moves: rest.to_vec(),
-                ..due.clone()
-            })
+            Line::Open(rest)
         };
         if !note(without) {
             return (paid, Some(Stopped::Journal));
         }
-        if let Err(why) = apply(&first) {
-            let reopened = note(Line::Open(due.clone()));
-            return (paid, Some(Stopped::Refused { why, reopened }));
+        if let Err(why) = apply(&movement) {
+            if !note(Line::Open(due.clone())) {
+                // The journal lacks it: the caller notes it again before anything else.
+                let reopened = false;
+                return (paid, Some(Stopped::Refused { why, reopened }));
+            }
+            refused.get_or_insert(why);
+            at += 1;
+            continue;
         }
-        due.moves.remove(0);
-        paid.push(first);
+        due.moves.remove(at);
+        paid.push(movement);
+    }
+    if let Some(why) = refused {
+        let reopened = true;
+        return (paid, Some(Stopped::Refused { why, reopened }));
     }
     // Nothing was left to pay.
     if paid.is_empty() && !note(Line::Done(due.number)) {
@@ -123,7 +133,8 @@ mod tests {
 
     #[test]
     fn refused_money_stays_due() {
-        for (refuses, left, paid) in [(100, 2, vec![]), (5, 1, vec![100])] {
+        // The other amount is paid either way.
+        for (refuses, left, paid) in [(100, 1, vec![5]), (5, 1, vec![100])] {
             let (entry, journal, money, stopped) = run(9, refuses);
             assert_eq!((entry.moves.len(), money), (left, paid));
             assert_eq!(journal, [entry]);

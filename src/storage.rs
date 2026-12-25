@@ -27,6 +27,8 @@ pub struct Store {
     accounts: Mutex<Accounts>,
     /// A background write is on its way and will take what is there then.
     queued: AtomicBool,
+    /// The last write of the accounts failed.
+    unsaved: AtomicBool,
     /// Held while the accounts file is written.
     writing: Mutex<()>,
     /// `None` while the files cannot be read; nothing is written over them then.
@@ -168,6 +170,7 @@ impl Store {
             folder: folder.to_owned(),
             accounts: Mutex::default(),
             queued: AtomicBool::new(false),
+            unsaved: AtomicBool::new(false),
             writing: Mutex::new(()),
             journal: Mutex::new(None),
             failing: AtomicBool::new(false),
@@ -304,9 +307,25 @@ impl Store {
         let written = bytes
             .map_err(io::Error::other)
             .and_then(|b| replace(&self.folder.join(ACCOUNTS), &b));
-        if let Err(e) = written {
-            soulshale_plugin::error!("{ACCOUNTS} could not be written: {e}");
+        match written {
+            Err(e) if !self.unsaved.swap(true, Ordering::SeqCst) => soulshale_plugin::error!(
+                "{ACCOUNTS} could not be written ({e}): nothing is traded and no shop is made \
+                 until it can be. Check the free space and the rights of {}.",
+                self.folder.display()
+            ),
+            Ok(()) if self.unsaved.swap(false, Ordering::SeqCst) => {
+                soulshale_plugin::info!("{ACCOUNTS} can be written again");
+            }
+            _ => {}
         }
+    }
+
+    /// Whether the accounts can be written: after a failure it is tried again here.
+    pub fn accounts_writable(&self) -> bool {
+        if self.unsaved.load(Ordering::SeqCst) {
+            self.save();
+        }
+        !self.unsaved.load(Ordering::SeqCst)
     }
 }
 
@@ -415,6 +434,21 @@ mod tests {
         let size = fs::metadata(folder.join(JOURNAL)).unwrap().len();
         assert!(size <= COMPACT_AT as u64 + 100, "{size}");
         assert_eq!(Store::open(&folder).1, vec![trade(1)]);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn accounts_that_cannot_be_written_are_noticed_until_they_can() {
+        let folder = folder("accounts");
+        let (store, _) = Store::open(&folder);
+        assert!(store.accounts_writable());
+        // A folder where the new file is written first.
+        let blocker = folder.join("accounts.tmp");
+        fs::create_dir(&blocker).unwrap();
+        store.save();
+        assert!(!store.accounts_writable());
+        fs::remove_dir(blocker).unwrap();
+        assert!(store.accounts_writable());
         fs::remove_dir_all(folder).unwrap();
     }
 

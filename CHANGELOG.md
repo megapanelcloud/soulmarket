@@ -4,6 +4,25 @@
 > **Use 0.1.2 or later.** 0.1.0 and 0.1.1 were never released publicly and have faults that can cost
 > players items or money. Their tags are kept for the history only: do not build or run them.
 
+## 0.1.4
+
+Update from 0.1.3 by replacing the package and restarting; shops and `config.toml` stay.
+
+### Fixed
+
+- A shop for an item with very much data, such as a full book or a shulker box of books, was gone after
+  the next restart and left its chest unprotected. Such an item is now refused with a message. Shops
+  already lost this way are plain signs; make them again with another item.
+- An item that another plugin gave a player during a payment could be overwritten by the trade.
+- One refused amount, such as a tax to take back from an account without money, held back the rest of a
+  refund.
+- A full tax account was reported as the shop owner's or the player's account, or as too little money for
+  a creation fee.
+- Shop menus stayed open when the plugin was reloaded or disabled, and their symbols could be taken as
+  items.
+- A data folder that turns read-only while the server runs now pauses trading and new shops.
+- The Linux package also runs on older distributions (glibc 2.28).
+
 ## 0.1.3
 
 Update from 0.1.2 by replacing the package; shops and `config.toml` stay.

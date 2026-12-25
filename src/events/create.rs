@@ -12,7 +12,7 @@ use soulshale_plugin::{
 };
 
 use crate::display;
-use crate::economy;
+use crate::economy::{self, Failure};
 use crate::item::Item;
 use crate::logic::chest::Offset;
 use crate::logic::shop::{Owner, Shop};
@@ -129,6 +129,9 @@ fn plan(
         fee_account: None,
         display: None,
     };
+    if !shop.fits_sign() {
+        return Ok(Err(Refusal::new("create.item_too_large")));
+    }
     Ok(Ok(Some((shop, item))))
 }
 
@@ -144,8 +147,12 @@ fn open(
     let settings = state.settings();
     match checks::take_fee(&settings, player, &shop.owner) {
         Ok((fee, account)) => (shop.fee, shop.fee_account) = (fee, account),
-        Err(cost) => {
-            let refusal = Refusal::with("create.no_money", economy::format(cost));
+        Err((cost, why)) => {
+            let refusal = if why == Failure::Full {
+                Refusal::new(trade::tax_account_full(state))
+            } else {
+                Refusal::with("create.no_money", economy::format(cost))
+            };
             refuse(state, player, refusal);
             return Ok(());
         }
@@ -273,6 +280,10 @@ pub fn set_item_later(
         }
         let mut shop = found.shop;
         shop.item = Some(item.snbt()?);
+        if !shop.fits_sign() {
+            refuse(&state, player, Refusal::new("create.item_too_large"));
+            return Ok(());
+        }
         show_item(&state, &view, pos, &mut shop, Some(&item));
         shops::save(&view, pos, &shop)?;
         shops::write_sign(&state, &view, pos, &shop, Some(&item))?;

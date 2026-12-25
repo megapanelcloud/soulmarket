@@ -1,6 +1,7 @@
 //! What the handlers share. No lock here is held while the server is called.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
@@ -30,6 +31,8 @@ pub struct State {
     locales: Mutex<HashMap<u128, String>>,
     /// The last trade of each player.
     clicks: Mutex<HashMap<u128, Instant>>,
+    /// Whether the log was told that the tax account is full.
+    pub told_tax_full: AtomicBool,
     /// The open shop menus.
     pub menus: Mutex<HashMap<u128, Session>>,
     /// Containers whose shop signs are about to be written again.
@@ -72,6 +75,7 @@ impl State {
             open: Mutex::new(open),
             owed: Mutex::default(),
             told_owed: Mutex::default(),
+            told_tax_full: AtomicBool::new(false),
             unsaved: Mutex::default(),
             seen: Seen::default(),
         }

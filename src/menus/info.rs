@@ -160,6 +160,17 @@ pub fn on_drag(state: &State, e: &mut DragEvent<'_>) {
     }
 }
 
+/// Closes every open shop menu. Once the plugin is gone nothing guards them, and their symbols
+/// would be items anybody could take.
+pub fn close_all(state: &State, ctx: &Ctx<'_>) {
+    let open = std::mem::take(&mut *lock(&state.menus));
+    for player in open.into_keys() {
+        if let Err(e) = ctx.player(Uuid::from_u128(player)).close_menu() {
+            soulshale_plugin::warn!("a shop menu could not be closed: {e}");
+        }
+    }
+}
+
 pub fn on_close(state: &State, e: &MenuEvent<'_>) {
     let mut menus = lock(&state.menus);
     let key = e.player().to_u128();
